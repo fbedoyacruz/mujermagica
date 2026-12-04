@@ -12,28 +12,16 @@
   <style>
     body { font-family: "Manrope", sans-serif; }
     h1, h2, h3 { font-family: "Sora", sans-serif; }
-    .app-bg {
-      background:
-        radial-gradient(circle at 12% 10%, rgba(249, 115, 22, 0.18), transparent 30%),
-        radial-gradient(circle at 88% 20%, rgba(20, 184, 166, 0.18), transparent 34%),
-        linear-gradient(145deg, #fff7ed, #ecfeff 50%, #eff6ff);
-    }
-    .panel-glass {
-      backdrop-filter: blur(18px);
-      background: linear-gradient(165deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.78));
-      box-shadow: 0 22px 54px -20px rgba(15, 23, 42, 0.28);
-    }
-    .brand-gradient {
-      background: linear-gradient(135deg, #ea580c, #f59e0b 50%, #0f766e 100%);
-    }
   </style>
+  <link rel="stylesheet" href="css/brand-theme.css" />
 </head>
 <body class="app-bg min-h-screen flex items-center justify-center p-4 text-slate-800">
-  <div class="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 panel-glass">
-    <div class="brand-gradient px-7 py-7 text-white">
-      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-white/80">Mujer Mágica</p>
-      <h1 class="mt-1 text-2xl font-bold">Sistema Integrado</h1>
-      <p class="mt-1 text-sm text-white/90">POS · Inventario · Puntos Mágicos · Reportes</p>
+  <div class="app-layer w-full max-w-md overflow-hidden rounded-3xl border border-[#D4A24C]/40 panel-glass">
+    <div class="brand-gradient px-7 py-7 text-center text-white">
+      <img src="images/logo_fav_icon.png" alt="Mujer Mágica - Andre CG" class="mx-auto mb-3 h-20 w-20 rounded-full object-contain drop-shadow-[0_6px_16px_rgba(212,162,76,0.35)]" />
+      <p class="text-xs font-bold uppercase tracking-[0.24em] text-[#E8C574]">Mujer Mágica · Andre CG</p>
+      <h1 class="mt-1 text-2xl font-bold text-[#FCF8EF]">Sistema Integrado</h1>
+      <p class="mt-1 text-xs text-[#D5C9B5]">POS · Inventario · Puntos Mágicos · Reportes</p>
     </div>
 
     <div class="p-7 space-y-4">
@@ -46,34 +34,34 @@
       <!-- Formulario normal de inicio de sesión -->
       <form id="loginForm" class="hidden space-y-4" novalidate>
         <div>
-          <h2 class="text-lg font-bold text-slate-900">Iniciar sesión</h2>
+          <h2 class="text-lg font-bold text-[#181613]">Iniciar sesión</h2>
           <p class="text-xs text-slate-500">Ingresa tus credenciales para acceder al sistema. La sesión dura 30 minutos de inactividad.</p>
         </div>
 
         <div>
           <label for="loginUsername" class="mb-1 block text-xs font-semibold text-slate-700">Usuario</label>
           <input id="loginUsername" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"
-            placeholder="Ej. admin" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-teal-600 focus:outline-none" />
+            placeholder="Ej. admin" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2.5 text-sm" />
         </div>
 
         <div>
           <label for="loginPassword" class="mb-1 block text-xs font-semibold text-slate-700">Contraseña</label>
           <div class="relative">
             <input id="loginPassword" type="password" required autocomplete="current-password"
-              placeholder="Ingresa tu contraseña" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-20 text-sm focus:border-teal-600 focus:outline-none" />
-            <button type="button" id="toggleLoginPwd" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Mostrar</button>
+              placeholder="Ingresa tu contraseña" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2.5 pr-20 text-sm" />
+            <button type="button" id="toggleLoginPwd" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-[#7D5817] hover:bg-[#F7EFE0]">Mostrar</button>
           </div>
         </div>
 
         <button type="submit" id="loginSubmitBtn"
-          class="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+          class="btn-gold w-full rounded-xl px-4 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-50">
           Entrar al sistema
         </button>
       </form>
 
       <!-- Formulario de configuración inicial (solo si no existe ningún usuario) -->
       <form id="setupForm" class="hidden space-y-3.5" novalidate>
-        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div class="rounded-xl border border-[#D4A24C]/45 bg-[#FBF4E4] p-3 text-xs text-[#6B4A12]">
           <p class="font-bold">Configuración inicial de seguridad</p>
           <p class="mt-0.5">Aún no hay usuarios registrados. Crea la cuenta <strong>Administradora</strong> inicial para proteger el sistema.</p>
         </div>
@@ -81,29 +69,29 @@
         <div>
           <label for="setupDisplayName" class="mb-1 block text-xs font-semibold text-slate-700">Nombre completo</label>
           <input id="setupDisplayName" type="text" required minlength="2" maxlength="120"
-            placeholder="Ej. Andrea Gómez" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+            placeholder="Ej. Andrea Gómez" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2 text-sm" />
         </div>
 
         <div>
           <label for="setupUsername" class="mb-1 block text-xs font-semibold text-slate-700">Usuario administrador</label>
           <input id="setupUsername" type="text" required minlength="3" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false"
-            placeholder="Ej. admin" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+            placeholder="Ej. admin" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2 text-sm" />
         </div>
 
         <div>
           <label for="setupPassword" class="mb-1 block text-xs font-semibold text-slate-700">Contraseña (mínimo 6 caracteres)</label>
           <input id="setupPassword" type="password" required minlength="6" maxlength="128" autocomplete="new-password"
-            placeholder="Crea una contraseña segura" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+            placeholder="Crea una contraseña segura" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2 text-sm" />
         </div>
 
         <div>
           <label for="setupPasswordConfirm" class="mb-1 block text-xs font-semibold text-slate-700">Confirmar contraseña</label>
           <input id="setupPasswordConfirm" type="password" required minlength="6" maxlength="128" autocomplete="new-password"
-            placeholder="Repite la contraseña" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+            placeholder="Repite la contraseña" class="w-full rounded-xl border border-[#DFD2B8] bg-white px-3.5 py-2 text-sm" />
         </div>
 
         <button type="submit" id="setupSubmitBtn"
-          class="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
+          class="btn-gold w-full rounded-xl px-4 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-50">
           Crear administrador y entrar
         </button>
       </form>

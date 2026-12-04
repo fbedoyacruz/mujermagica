@@ -305,23 +305,23 @@
     const isAdmin = currentUser.role === "admin";
     const roleLabel = isAdmin ? "Administrador" : "Cajero";
     const roleClass = isAdmin
-      ? "bg-amber-100 text-amber-900 border-amber-200"
-      : "bg-teal-100 text-teal-900 border-teal-200";
+      ? "bg-[#161513] text-[#F3D999] border-[#D4A24C]/60"
+      : "bg-[#F6EBD2] text-[#6B4A12] border-[#D4A24C]/45";
 
     const bar = document.createElement("div");
     bar.id = "mmAuthBar";
-    bar.className = "mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 text-xs";
+    bar.className = "mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4A24C]/30 pb-2.5 text-xs";
     bar.innerHTML = `
       <div class="flex flex-wrap items-center gap-2">
-        <span class="font-bold text-slate-800">👤 ${escapeHtml(currentUser.displayName)}</span>
-        <span class="text-slate-400">(@${escapeHtml(currentUser.username)})</span>
+        <span class="font-bold text-[#181613]">👤 ${escapeHtml(currentUser.displayName)}</span>
+        <span class="text-slate-500">(@${escapeHtml(currentUser.username)})</span>
         <span class="rounded-full border px-2.5 py-0.5 font-semibold ${roleClass}">${roleLabel}</span>
-        <span id="mmAuthCountdown" class="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-600">Sesión: 30 min</span>
+        <span id="mmAuthCountdown" class="rounded-full bg-[#FAF3E3] px-2.5 py-0.5 font-semibold text-[#7D5817]">Sesión: 30 min</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        ${isAdmin ? `<a href="usuarios.html" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">👥 Usuarios y roles</a>` : ""}
-        <button type="button" id="mmAuthOpenPwdBtn" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">🔑 Cambiar clave</button>
-        <button type="button" id="mmAuthLogoutBtn" class="rounded-xl bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800">Cerrar sesión</button>
+        ${isAdmin ? `<a href="usuarios.html" class="rounded-xl border border-[#D4A24C]/55 bg-[#FAF4E6] px-3 py-1.5 font-semibold text-[#6B4A12] hover:bg-[#F3E5C7]">👥 Usuarios y roles</a>` : ""}
+        <button type="button" id="mmAuthOpenPwdBtn" class="rounded-xl border border-[#DFD2B8] bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-[#FAF4E8]">🔑 Cambiar clave</button>
+        <button type="button" id="mmAuthLogoutBtn" class="btn-obsidian rounded-xl px-3 py-1.5 font-semibold">Cerrar sesión</button>
       </div>`;
     header.insertBefore(bar, header.firstChild);
     bar.querySelector("#mmAuthOpenPwdBtn").addEventListener("click", openChangePasswordModal);
