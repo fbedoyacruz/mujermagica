@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciar sesión · Mujer Mágica POS</title>
+  <link rel="icon" type="image/png" href="images/logo_fav_icon.png?v=2" />
+  <script src="vendor/tailwindcss-3.4.17.js"></script>
+  <script>window.tailwind || document.write('<script src="https://cdn.tailwindcss.com"><\/script>');</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="auth.js" data-auth-page="login"></script>
+  <style>
+    body { font-family: "Manrope", sans-serif; }
+    h1, h2, h3 { font-family: "Sora", sans-serif; }
+    .app-bg {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(249, 115, 22, 0.18), transparent 30%),
+        radial-gradient(circle at 88% 20%, rgba(20, 184, 166, 0.18), transparent 34%),
+        linear-gradient(145deg, #fff7ed, #ecfeff 50%, #eff6ff);
+    }
+    .panel-glass {
+      backdrop-filter: blur(18px);
+      background: linear-gradient(165deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.78));
+      box-shadow: 0 22px 54px -20px rgba(15, 23, 42, 0.28);
+    }
+    .brand-gradient {
+      background: linear-gradient(135deg, #ea580c, #f59e0b 50%, #0f766e 100%);
+    }
+  </style>
+</head>
+<body class="app-bg min-h-screen flex items-center justify-center p-4 text-slate-800">
+  <div class="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 panel-glass">
+    <div class="brand-gradient px-7 py-7 text-white">
+      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-white/80">Mujer Mágica</p>
+      <h1 class="mt-1 text-2xl font-bold">Sistema Integrado</h1>
+      <p class="mt-1 text-sm text-white/90">POS · Inventario · Puntos Mágicos · Reportes</p>
+    </div>
+
+    <div class="p-7 space-y-4">
+      <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+
+      <div id="loadingBox" class="py-8 text-center text-sm text-slate-500">
+        Verificando conexión con el servidor…
+      </div>
+
+      <!-- Formulario normal de inicio de sesión -->
+      <form id="loginForm" class="hidden space-y-4" novalidate>
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Iniciar sesión</h2>
+          <p class="text-xs text-slate-500">Ingresa tus credenciales para acceder al sistema. La sesión dura 30 minutos de inactividad.</p>
+        </div>
+
+        <div>
+          <label for="loginUsername" class="mb-1 block text-xs font-semibold text-slate-700">Usuario</label>
+          <input id="loginUsername" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"
+            placeholder="Ej. admin" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-teal-600 focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="loginPassword" class="mb-1 block text-xs font-semibold text-slate-700">Contraseña</label>
+          <div class="relative">
+            <input id="loginPassword" type="password" required autocomplete="current-password"
+              placeholder="Ingresa tu contraseña" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-20 text-sm focus:border-teal-600 focus:outline-none" />
+            <button type="button" id="toggleLoginPwd" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Mostrar</button>
+          </div>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn"
+          class="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+          Entrar al sistema
+        </button>
+      </form>
+
+      <!-- Formulario de configuración inicial (solo si no existe ningún usuario) -->
+      <form id="setupForm" class="hidden space-y-3.5" novalidate>
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p class="font-bold">Configuración inicial de seguridad</p>
+          <p class="mt-0.5">Aún no hay usuarios registrados. Crea la cuenta <strong>Administradora</strong> inicial para proteger el sistema.</p>
+        </div>
+
+        <div>
+          <label for="setupDisplayName" class="mb-1 block text-xs font-semibold text-slate-700">Nombre completo</label>
+          <input id="setupDisplayName" type="text" required minlength="2" maxlength="120"
+            placeholder="Ej. Andrea Gómez" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="setupUsername" class="mb-1 block text-xs font-semibold text-slate-700">Usuario administrador</label>
+          <input id="setupUsername" type="text" required minlength="3" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false"
+            placeholder="Ej. admin" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="setupPassword" class="mb-1 block text-xs font-semibold text-slate-700">Contraseña (mínimo 6 caracteres)</label>
+          <input id="setupPassword" type="password" required minlength="6" maxlength="128" autocomplete="new-password"
+            placeholder="Crea una contraseña segura" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="setupPasswordConfirm" class="mb-1 block text-xs font-semibold text-slate-700">Confirmar contraseña</label>
+          <input id="setupPasswordConfirm" type="password" required minlength="6" maxlength="128" autocomplete="new-password"
+            placeholder="Repite la contraseña" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+        </div>
+
+        <button type="submit" id="setupSubmitBtn"
+          class="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
+          Crear administrador y entrar
+        </button>
+      </form>
+
+      <div id="offlineBox" class="hidden space-y-3 text-center">
+        <p class="text-sm font-semibold text-red-700">No se pudo conectar con el servidor backend (puerto 4000).</p>
+        <p class="text-xs text-slate-500">Verifica que el sistema esté iniciado con <code>Iniciar-Sistema.bat</code> o <code>npm start</code> en <code>backend-node</code>.</p>
+        <button type="button" id="retryBtn" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Reintentar conexión</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.AuthSystem.API_BASE;
+    const banner = document.getElementById("statusBanner");
+    const loadingBox = document.getElementById("loadingBox");
+    const loginForm = document.getElementById("loginForm");
+    const setupForm = document.getElementById("setupForm");
+    const offlineBox = document.getElementById("offlineBox");
+
+    function showBanner(text, tone = "info") {
+      const styles = {
+        info: "bg-slate-100 text-slate-700 border border-slate-200",
+        success: "bg-emerald-50 text-emerald-800 border border-emerald-200",
+        warning: "bg-amber-50 text-amber-900 border border-amber-200",
+        danger: "bg-red-50 text-red-700 border border-red-200"
+      };
+      banner.className = `rounded-xl px-3.5 py-2.5 text-xs font-semibold ${styles[tone] || styles.info}`;
+      banner.textContent = text;
+    }
+
+    function hideBanner() {
+      banner.className = "hidden";
+      banner.textContent = "";
+    }
+
+    function showOnly(section) {
+      [loadingBox, loginForm, setupForm, offlineBox].forEach(el => el.classList.add("hidden"));
+      section.classList.remove("hidden");
+    }
+
+    document.getElementById("toggleLoginPwd").addEventListener("click", () => {
+      const input = document.getElementById("loginPassword");
+      const btn = document.getElementById("toggleLoginPwd");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Ocultar" : "Mostrar";
+    });
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const reason = params.get("reason");
+      if (reason === "expired") {
+        showBanner("Tu sesión expiró (30 minutos). Inicia sesión nuevamente para continuar.", "warning");
+      } else if (reason === "logout") {
+        showBanner("Sesión cerrada correctamente.", "success");
+      } else if (reason === "offline") {
+        showBanner("Se perdió la conexión con el servidor. Verifica el backend e intenta de nuevo.", "danger");
+      }
+
+      // Si ya existe sesión activa y válida, ir directo al sistema.
+      const existingToken = window.AuthSystem.getToken();
+      if (existingToken) {
+        try {
+          const meRes = await fetch(`${API_BASE}/auth/me`, {
+            headers: { Authorization: `Bearer ${existingToken}` }
+          });
+          if (meRes.ok) {
+            const me = await meRes.json();
+            window.AuthSystem.saveSession({ token: existingToken, user: me.user, expiresAt: me.expiresAt });
+            window.location.replace("sistema-completo.html");
+            return;
+          }
+          window.AuthSystem.clearSession();
+        } catch (_) {
+          // Continuamos para mostrar estado offline o formulario
+        }
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/auth/setup-status`);
+        if (!res.ok) throw new Error("Estado no disponible");
+        const status = await res.json();
+        if (status.needsSetup) {
+          showOnly(setupForm);
+          document.getElementById("setupDisplayName").focus();
+        } else {
+          showOnly(loginForm);
+          document.getElementById("loginUsername").focus();
+        }
+      } catch (_) {
+        showOnly(offlineBox);
+      }
+    }
+
+    loginForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      hideBanner();
+      const username = document.getElementById("loginUsername").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      if (!username || !password) {
+        showBanner("Ingresa tu usuario y contraseña.", "warning");
+        return;
+      }
+      const btn = document.getElementById("loginSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Verificando…";
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showBanner(data.error || "Usuario o contraseña incorrectos.", "danger");
+          document.getElementById("loginPassword").select();
+          return;
+        }
+        window.AuthSystem.saveSession(data);
+        window.location.replace("sistema-completo.html");
+      } catch (_) {
+        showBanner("No se pudo conectar con el servidor backend.", "danger");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Entrar al sistema";
+      }
+    });
+
+    setupForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      hideBanner();
+      const displayName = document.getElementById("setupDisplayName").value.trim();
+      const username = document.getElementById("setupUsername").value.trim();
+      const password = document.getElementById("setupPassword").value;
+      const confirm = document.getElementById("setupPasswordConfirm").value;
+
+      if (password !== confirm) {
+        showBanner("Las contraseñas no coinciden.", "warning");
+        return;
+      }
+      const btn = document.getElementById("setupSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Creando administrador…";
+      try {
+        const res = await fetch(`${API_BASE}/auth/setup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ displayName, username, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showBanner(data.error || "No se pudo crear el administrador inicial.", "danger");
+          return;
+        }
+        window.AuthSystem.saveSession(data);
+        window.location.replace("sistema-completo.html");
+      } catch (_) {
+        showBanner("No se pudo conectar con el servidor backend.", "danger");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Crear administrador y entrar";
+      }
+    });
+
+    document.getElementById("retryBtn").addEventListener("click", () => {
+      showOnly(loadingBox);
+      hideBanner();
+      init();
+    });
+
+    init();
+  </script>
+</body>
+</html>

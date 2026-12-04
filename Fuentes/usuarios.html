@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Usuarios y roles · Mujer Mágica POS</title>
+  <link rel="icon" type="image/png" href="images/logo_fav_icon.png?v=2" />
+  <script src="vendor/tailwindcss-3.4.17.js"></script>
+  <script>window.tailwind || document.write('<script src="https://cdn.tailwindcss.com"><\/script>');</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="auth.js" data-auth-page="admin"></script>
+  <style>
+    body { font-family: "Manrope", sans-serif; }
+    h1, h2, h3, h4 { font-family: "Sora", sans-serif; }
+    .app-bg {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(249, 115, 22, 0.16), transparent 28%),
+        radial-gradient(circle at 88% 20%, rgba(20, 184, 166, 0.16), transparent 34%),
+        linear-gradient(145deg, #fff7ed, #ecfeff 50%, #eff6ff);
+    }
+    .panel-glass {
+      backdrop-filter: blur(18px);
+      background: linear-gradient(165deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72));
+      box-shadow: 0 18px 44px -18px rgba(15, 23, 42, 0.22);
+    }
+    .brand-gradient { background: linear-gradient(135deg, #ea580c, #f59e0b 50%, #0f766e 100%); }
+  </style>
+</head>
+<body class="app-bg min-h-screen p-4 md:p-6 text-slate-800">
+  <div class="mx-auto max-w-6xl space-y-5">
+    <!-- Encabezado -->
+    <header class="panel-glass overflow-hidden rounded-3xl border border-white/70">
+      <div class="brand-gradient px-6 py-5 text-white flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">Mujer Mágica · Seguridad</p>
+          <h1 class="text-2xl font-bold">👥 Gestión de usuarios y roles</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <a href="sistema-completo.html" class="rounded-xl bg-white/20 px-3.5 py-2 font-semibold text-white hover:bg-white/30">← Volver al sistema</a>
+          <button type="button" id="changeOwnPwdBtn" class="rounded-xl bg-white/20 px-3.5 py-2 font-semibold text-white hover:bg-white/30">🔑 Cambiar mi clave</button>
+          <button type="button" id="logoutBtn" class="rounded-xl bg-slate-900 px-3.5 py-2 font-semibold text-white hover:bg-slate-800">Cerrar sesión</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white/75 px-6 py-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-bold text-slate-800" id="currentAdminName">👤 Cargando…</span>
+          <span class="rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">Administrador</span>
+          <span id="mmAuthCountdown" class="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-600">Sesión: 30 min</span>
+        </div>
+        <span class="text-slate-500">Duración de sesión: 30 minutos de inactividad</span>
+      </div>
+    </header>
+
+    <div id="feedbackBanner" class="hidden rounded-2xl px-4 py-3 text-sm font-semibold"></div>
+
+    <!-- Matriz de roles -->
+    <section class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="panel-glass rounded-2xl border border-amber-200/80 p-5">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">Administrador</span>
+          <h2 class="text-base font-bold text-slate-900">Acceso total</h2>
+        </div>
+        <ul class="space-y-1 text-xs text-slate-600 list-disc pl-4">
+          <li>Operación completa de POS, inventario, servicios, cartera y clientes.</li>
+          <li>Acceso a <strong>Dashboard</strong>, <strong>Reportes financieros</strong>, <strong>Proveedores</strong> y <strong>Productos redimibles</strong>.</li>
+          <li>Gestión de <strong>Usuarios y roles</strong> (crear, editar, desactivar y restablecer contraseñas).</li>
+          <li>Puede eliminar ventas (conservando el <strong>código de autorización</strong> como segunda confirmación).</li>
+        </ul>
+      </div>
+
+      <div class="panel-glass rounded-2xl border border-teal-200/80 p-5">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-bold text-teal-900">Cajero</span>
+          <h2 class="text-base font-bold text-slate-900">Operación diaria de caja</h2>
+        </div>
+        <ul class="space-y-1 text-xs text-slate-600 list-disc pl-4">
+          <li>Acceso a <strong>POS</strong> (ventas, servicios, cartera antigua y canje de Puntos Mágicos).</li>
+          <li>Consulta de <strong>Historial</strong> (ver/imprimir facturas), <strong>Cartera</strong> (abonos), <strong>Productos</strong>, <strong>Servicios</strong> y <strong>Clientes</strong>.</li>
+          <li>Sin acceso a <strong>Reportes</strong>, <strong>Dashboard</strong>, <strong>Proveedores</strong>, parametrización de premios ni <strong>Usuarios y roles</strong>.</li>
+          <li>No puede eliminar ventas (bloqueado tanto en interfaz como en el servidor).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Crear nuevo usuario -->
+    <section class="panel-glass rounded-2xl border border-white/70 p-5">
+      <h2 class="text-lg font-bold text-slate-900 mb-1">Crear nuevo usuario</h2>
+      <p class="text-xs text-slate-500 mb-4">Asigna un usuario único y elige su rol. Las contraseñas se almacenan cifradas con <code>scrypt</code>.</p>
+      <form id="createUserForm" class="grid grid-cols-1 gap-3 md:grid-cols-5">
+        <div>
+          <label for="newDisplayName" class="mb-1 block text-xs font-semibold text-slate-700">Nombre completo</label>
+          <input id="newDisplayName" type="text" required minlength="2" maxlength="120" placeholder="Ej. Laura Pérez"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="newUsername" class="mb-1 block text-xs font-semibold text-slate-700">Usuario</label>
+          <input id="newUsername" type="text" required minlength="3" maxlength="50" autocapitalize="none" spellcheck="false" placeholder="Ej. laura.caja"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="newPassword" class="mb-1 block text-xs font-semibold text-slate-700">Contraseña (mín. 6)</label>
+          <input id="newPassword" type="password" required minlength="6" maxlength="128" placeholder="Contraseña inicial"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="newRole" class="mb-1 block text-xs font-semibold text-slate-700">Rol</label>
+          <select id="newRole" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="cajero" selected>Cajero</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="flex items-end">
+          <button type="submit" id="createUserBtn" class="w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800">
+            + Crear usuario
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Listado de usuarios -->
+    <section class="panel-glass rounded-2xl border border-white/70 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Usuarios registrados</h2>
+          <p class="text-xs text-slate-500">Al cambiar el rol, desactivar o restablecer clave de un usuario, sus sesiones activas se cierran automáticamente.</p>
+        </div>
+        <button type="button" id="refreshUsersBtn" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">↻ Actualizar lista</button>
+      </div>
+      <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-900 text-white text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3 text-left">Nombre</th>
+              <th class="px-4 py-3 text-left">Usuario</th>
+              <th class="px-4 py-3 text-center">Rol</th>
+              <th class="px-4 py-3 text-center">Estado</th>
+              <th class="px-4 py-3 text-center">Sesiones</th>
+              <th class="px-4 py-3 text-left">Último ingreso</th>
+              <th class="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">Cargando usuarios…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal editar usuario / restablecer clave -->
+  <div id="userActionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div id="userActionCard" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"></div>
+  </div>
+
+  <script>
+    let usersList = [];
+    const feedback = document.getElementById("feedbackBanner");
+    const tbody = document.getElementById("usersTableBody");
+    const actionModal = document.getElementById("userActionModal");
+    const actionCard = document.getElementById("userActionCard");
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return "Nunca";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "--";
+      return new Intl.DateTimeFormat("es-CO", {
+        year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit"
+      }).format(d);
+    }
+
+    function showFeedback(message, tone = "success") {
+      const styles = {
+        success: "bg-emerald-50 text-emerald-800 border border-emerald-200",
+        warning: "bg-amber-50 text-amber-900 border border-amber-200",
+        danger: "bg-red-50 text-red-700 border border-red-200"
+      };
+      feedback.className = `rounded-2xl px-4 py-3 text-sm font-semibold ${styles[tone] || styles.success}`;
+      feedback.textContent = message;
+    }
+
+    function closeActionModal() {
+      actionModal.classList.add("hidden");
+      actionModal.classList.remove("flex");
+      actionCard.innerHTML = "";
+    }
+
+    actionModal.addEventListener("click", ev => { if (ev.target === actionModal) closeActionModal(); });
+
+    function renderUsers() {
+      const me = window.AuthSystem.getUser();
+      if (!usersList.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No hay usuarios registrados.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = usersList.map(u => {
+        const isSelf = me && me.id === u.id;
+        const roleBadge = u.role === "admin"
+          ? '<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">Administrador</span>'
+          : '<span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-bold text-teal-900">Cajero</span>';
+        const statusBadge = u.active
+          ? '<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Activo</span>'
+          : '<span class="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Inactivo</span>';
+        return `<tr class="border-t hover:bg-slate-50/70">
+          <td class="px-4 py-3 font-semibold text-slate-900">${escapeHtml(u.displayName)}${isSelf ? ' <span class="text-xs font-normal text-teal-700">(tú)</span>' : ""}</td>
+          <td class="px-4 py-3 font-mono text-xs text-slate-600">@${escapeHtml(u.username)}</td>
+          <td class="px-4 py-3 text-center">${roleBadge}</td>
+          <td class="px-4 py-3 text-center">${statusBadge}</td>
+          <td class="px-4 py-3 text-center text-xs font-semibold ${u.activeSessions > 0 ? "text-emerald-700" : "text-slate-400"}">${u.activeSessions}</td>
+          <td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(formatDateTime(u.lastLoginAt))}</td>
+          <td class="px-4 py-3 text-right">
+            <div class="inline-flex flex-wrap justify-end gap-1.5">
+              <button type="button" onclick="openEditUser('${escapeHtml(u.id)}')" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Editar</button>
+              <button type="button" onclick="openResetPassword('${escapeHtml(u.id)}')" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Clave</button>
+              ${!isSelf ? `<button type="button" onclick="toggleUserActive('${escapeHtml(u.id)}', ${!u.active})" class="rounded-lg border px-2.5 py-1 text-xs font-semibold ${u.active ? "border-red-200 text-red-700 hover:bg-red-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}">${u.active ? "Desactivar" : "Activar"}</button>` : ""}
+              ${u.activeSessions > 0 && !isSelf ? `<button type="button" onclick="revokeSessions('${escapeHtml(u.id)}')" class="rounded-lg border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50">Cerrar sesiones</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function loadUsers() {
+      try {
+        const data = await window.AuthSystem.apiRequest("GET", "/auth/users");
+        usersList = data.items || [];
+        renderUsers();
+      } catch (err) {
+        showFeedback(err.message || "No se pudo cargar la lista de usuarios.", "danger");
+      }
+    }
+
+    document.getElementById("createUserForm").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const btn = document.getElementById("createUserBtn");
+      btn.disabled = true;
+      try {
+        const payload = {
+          displayName: document.getElementById("newDisplayName").value.trim(),
+          username: document.getElementById("newUsername").value.trim(),
+          password: document.getElementById("newPassword").value,
+          role: document.getElementById("newRole").value
+        };
+        const { user } = await window.AuthSystem.apiRequest("POST", "/auth/users", payload);
+        ev.target.reset();
+        showFeedback(`Usuario @${user.username} creado con rol ${user.role === "admin" ? "Administrador" : "Cajero"}.`, "success");
+        await loadUsers();
+      } catch (err) {
+        showFeedback(err.message || "No se pudo crear el usuario.", "danger");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.openEditUser = function (userId) {
+      const user = usersList.find(u => u.id === userId);
+      if (!user) return;
+      actionCard.innerHTML = `
+        <form id="editUserForm" class="space-y-4">
+          <div class="flex items-center justify-between border-b pb-3">
+            <h3 class="text-lg font-bold">Editar usuario @${escapeHtml(user.username)}</h3>
+            <button type="button" onclick="closeActionModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Nombre completo</label>
+            <input id="editDisplayName" type="text" required minlength="2" maxlength="120" value="${escapeHtml(user.displayName)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Rol</label>
+            <select id="editRole" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="cajero" ${user.role === "cajero" ? "selected" : ""}>Cajero</option>
+              <option value="admin" ${user.role === "admin" ? "selected" : ""}>Administrador</option>
+            </select>
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="closeActionModal()" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
+            <button type="submit" class="flex-1 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Guardar cambios</button>
+          </div>
+        </form>`;
+      actionModal.classList.remove("hidden");
+      actionModal.classList.add("flex");
+      document.getElementById("editUserForm").addEventListener("submit", async ev => {
+        ev.preventDefault();
+        try {
+          await window.AuthSystem.apiRequest("PATCH", `/auth/users/${encodeURIComponent(user.id)}`, {
+            displayName: document.getElementById("editDisplayName").value.trim(),
+            role: document.getElementById("editRole").value
+          });
+          closeActionModal();
+          showFeedback(`Usuario @${user.username} actualizado.`, "success");
+          await loadUsers();
+        } catch (err) {
+          showFeedback(err.message || "No se pudo actualizar el usuario.", "danger");
+        }
+      });
+    };
+
+    window.openResetPassword = function (userId) {
+      const user = usersList.find(u => u.id === userId);
+      if (!user) return;
+      actionCard.innerHTML = `
+        <form id="resetPwdForm" class="space-y-4">
+          <div class="flex items-center justify-between border-b pb-3">
+            <h3 class="text-lg font-bold">Restablecer contraseña</h3>
+            <button type="button" onclick="closeActionModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+          </div>
+          <p class="text-xs text-slate-600">Se asignará una nueva contraseña para <strong>${escapeHtml(user.displayName)}</strong> (@${escapeHtml(user.username)}) y se cerrarán sus sesiones activas.</p>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Nueva contraseña (mínimo 6 caracteres)</label>
+            <input id="resetNewPwd" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Confirmar nueva contraseña</label>
+            <input id="resetConfirmPwd" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="closeActionModal()" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
+            <button type="submit" class="flex-1 rounded-xl bg-teal-700 px-3 py-2 text-sm font-semibold text-white">Restablecer</button>
+          </div>
+        </form>`;
+      actionModal.classList.remove("hidden");
+      actionModal.classList.add("flex");
+      document.getElementById("resetPwdForm").addEventListener("submit", async ev => {
+        ev.preventDefault();
+        const newPassword = document.getElementById("resetNewPwd").value;
+        const confirm = document.getElementById("resetConfirmPwd").value;
+        if (newPassword !== confirm) {
+          showFeedback("Las contraseñas no coinciden.", "warning");
+          return;
+        }
+        try {
+          await window.AuthSystem.apiRequest("POST", `/auth/users/${encodeURIComponent(user.id)}/reset-password`, { newPassword });
+          closeActionModal();
+          showFeedback(`Contraseña restablecida para @${user.username}.`, "success");
+          await loadUsers();
+        } catch (err) {
+          showFeedback(err.message || "No se pudo restablecer la contraseña.", "danger");
+        }
+      });
+    };
+
+    window.toggleUserActive = async function (userId, active) {
+      const user = usersList.find(u => u.id === userId);
+      if (!user) return;
+      if (!active && !confirm(`¿Desactivar al usuario @${user.username}? Se cerrarán sus sesiones activas.`)) return;
+      try {
+        await window.AuthSystem.apiRequest("PATCH", `/auth/users/${encodeURIComponent(userId)}`, { active });
+        showFeedback(active ? `Usuario @${user.username} activado.` : `Usuario @${user.username} desactivado.`, "success");
+        await loadUsers();
+      } catch (err) {
+        showFeedback(err.message || "No se pudo cambiar el estado del usuario.", "danger");
+      }
+    };
+
+    window.revokeSessions = async function (userId) {
+      const user = usersList.find(u => u.id === userId);
+      if (!user) return;
+      try {
+        await window.AuthSystem.apiRequest("POST", `/auth/users/${encodeURIComponent(userId)}/revoke-sessions`);
+        showFeedback(`Sesiones activas cerradas para @${user.username}.`, "success");
+        await loadUsers();
+      } catch (err) {
+        showFeedback(err.message || "No se pudieron cerrar las sesiones.", "danger");
+      }
+    };
+
+    document.getElementById("changeOwnPwdBtn").addEventListener("click", () => window.AuthSystem.openChangePasswordModal());
+    document.getElementById("logoutBtn").addEventListener("click", () => window.AuthSystem.logout("logout"));
+    document.getElementById("refreshUsersBtn").addEventListener("click", loadUsers);
+
+    function startPage() {
+      const user = window.AuthSystem.getUser();
+      if (user) {
+        document.getElementById("currentAdminName").textContent = `👤 ${user.displayName} (@${user.username})`;
+      }
+      loadUsers();
+    }
+
+    if (window.AuthSystem.getUser()) {
+      startPage();
+    } else {
+      window.addEventListener("mm:auth-ready", startPage, { once: true });
+    }
+  </script>
+</body>
+</html>

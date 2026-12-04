@@ -98,7 +98,7 @@ try {
     -WorkingDirectory $frontendDir
 
   Write-Host "Backend iniciado en http://localhost:$backendPort" -ForegroundColor Green
-  Write-Host "Frontend: http://localhost:$frontendPort/sistema-completo.html" -ForegroundColor Green
+  Write-Host "Frontend (inicio de sesion): http://localhost:$frontendPort/login.html" -ForegroundColor Green
   Write-Host "Deja abiertas las dos ventanas de PowerShell mientras uses el sistema."
 } catch {
   Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red

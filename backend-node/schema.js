@@ -8,7 +8,7 @@ async function ensureSchema() {
   const raw = fs.readFileSync(sqlPath, "utf8");
   const statements = raw
     .split(";")
-    .map(s => s.trim())
+    .map(s => s.split("\n").filter(line => !line.trim().startsWith("--")).join("\n").trim())
     .filter(s => s.length > 0 && !s.toUpperCase().startsWith("USE "));
 
   const conn = await pool.getConnection();

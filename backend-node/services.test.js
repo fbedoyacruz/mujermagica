@@ -67,6 +67,7 @@ function fixture() {
 function frontend(state = fixture(), elements = {}) {
   const context = vm.createContext({
     fixture: state, console, Intl, Date,
+    window: { tailwind: {} },
     confirm: () => true,
     document: { getElementById: id => elements[id] || (id === "toastHost" ? null : ({ value: id === "metodoSelect" ? "Efectivo" : "", setAttribute: () => {} })) },
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -1162,7 +1163,8 @@ test("backend exige autorización antes de borrar ventas desde cualquier reempla
       assert.equal(rolledBack, true);
     } else {
       await store.replaceState(fixture(), suppliedCode);
-      assert.equal(queries.includes("TRUNCATE TABLE sales"), true);
+      assert.equal(queries.includes("DELETE FROM sales"), true);
+      assert.equal(queries.some(sql => /TRUNCATE/.test(sql)), false);
     }
     assert.equal(released, true);
   }
@@ -1250,7 +1252,8 @@ test("cobro de cartera antigua conserva saldo por cliente, genera factura e ingr
   assert.equal(metrics.ingresosProductos, 0);
   assert.equal(metrics.gananciaBruta, 0);
   assert.equal(app.ventasPorDia(state.sales)[0].total, 50000);
-  const month = state.sales[0].fecha.slice(0, 7);
+  const saleDate = new Date(state.sales[0].fecha);
+  const month = `${saleDate.getFullYear()}-${String(saleDate.getMonth() + 1).padStart(2, "0")}`;
   assert.equal(app.filterSalesByPeriod(state.sales, month).length, 2);
   assert.equal(app.productosMasVendidos(state.sales).length, 0);
   assert.equal(app.ventasPorCategoria(state.sales).length, 0);
@@ -1806,4 +1809,208 @@ test("proveedor inactivo conserva su estado al guardar y puede reactivarse", asy
   vm.runInContext("saveDB = async () => true;", app);
   await app.setProviderActive("provider_1", true);
   assert.equal(provider.activo, true);
+});
+
+const puntosMagicosScript = fs.readFileSync(path.join(__dirname, "../Fuentes/puntos-magicos.js"), "utf8");
+
+function loyaltyFrontend(state, { balance = 120, rewards = [], fetchHandler } = {}) {
+  const elements = {
+    modalContent: { innerHTML: "", appendChild(el) { this.markup = el.innerHTML; } },
+    modalBackdrop: { classList: { add: () => {}, remove: () => {} } },
+    commissionSelect: { value: "", addEventListener: () => {} },
+    creditInitialPaymentAmount: { value: "0", addEventListener: () => {} },
+    pmPosBalanceBox: { innerHTML: "" },
+    pmPosRewardsGrid: { innerHTML: "" }
+  };
+  const timers = [];
+  const redeemedCalls = [];
+  const reversedCalls = [];
+  const context = vm.createContext({
+    fixture: state, console, Intl, Date,
+    confirm: () => true,
+    MutationObserver: class { observe() {} },
+    document: {
+      documentElement: {},
+      createElement: () => ({ className: "", innerHTML: "" }),
+      querySelector: () => ({ textContent: "" }),
+      querySelectorAll: () => [],
+      getElementById: id => elements[id] || (id === "toastHost" ? null : ({ value: id === "metodoSelect" ? "Efectivo" : "", dataset: { base: "0" }, classList: { toggle: () => {}, add: () => {}, remove: () => {} }, setAttribute: () => {} }))
+    },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    setTimeout: fn => { timers.push(fn); },
+    clearTimeout: () => {},
+    setInterval: () => {},
+    fetch: async (url, init = {}) => {
+      if (fetchHandler) return fetchHandler(url, init);
+      const method = init.method || "GET";
+      if (url.includes("/loyalty/rewards")) {
+        return { ok: true, status: 200, json: async () => ({ items: rewards }) };
+      }
+      if (url.includes("/loyalty/accounts/") && url.endsWith("/balance")) {
+        return { ok: true, status: 200, json: async () => ({ availablePoints: balance, nextExpiration: null }) };
+      }
+      if (method === "POST" && url.endsWith("/loyalty/redemptions")) {
+        const body = JSON.parse(init.body);
+        const id = `lred_${redeemedCalls.length + 1}`;
+        redeemedCalls.push({ id, ...body });
+        return { ok: true, status: 201, json: async () => ({ status: "CREATED", redemption: { id } }) };
+      }
+      if (method === "POST" && url.endsWith("/loyalty/redemptions/reversals")) {
+        reversedCalls.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ status: "REVERSED" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ status: "SKIPPED", pointsAwarded: 0 }) };
+    }
+  });
+  context.window = context;
+  context.tailwind = {};
+  vm.runInContext(puntosMagicosScript, context);
+  vm.runInContext(script.slice(0, script.indexOf("    // ==================== EVENTOS")), context);
+  vm.runInContext("db = fixture; renderView = () => {}; updateCartBadge = () => {}; cerrarModal = () => {};", context);
+  const getCart = () => vm.runInContext("appState.cart", context);
+  return { app: context, elements, timers, redeemedCalls, reversedCalls, getCart };
+}
+
+test("canje de puntos vive en la pestaña POS 'Canjear puntos' y no en el modal Procesar venta", async () => {
+  const state = fixture();
+  state.customers = [{ id: "cust_1", nombre: "Camila", documento: "1010" }];
+  const rewards = [{ id: "lrew_1", productId: "product_1", productName: "Shampoo", pointsCost: 50, stock: 10, active: true }];
+  const { app, elements, timers, getCart } = loyaltyFrontend(state, { balance: 120, rewards });
+
+  app.setPosTab("canje_puntos");
+  const posMarkup = app.renderPOS(state);
+  assert.match(posMarkup, /Canjear puntos/);
+  assert.match(posMarkup, /Canjear Puntos Mágicos/);
+  assert.doesNotMatch(posMarkup, /barcodeScannerInput/);
+
+  app.PuntosMagicos.selectPosCustomer("cust_1");
+  app.renderPOS(state);
+  while (timers.length) await timers.shift()();
+  assert.match(elements.pmPosBalanceBox.innerHTML, /120 puntos disponibles/);
+  assert.match(elements.pmPosRewardsGrid.innerHTML, /Agregar premio al carrito/);
+
+  app.PuntosMagicos.addRewardToCart("lrew_1");
+  assert.equal(getCart().length, 1);
+  assert.equal(getCart()[0].tipo, "premio_puntos");
+  assert.equal(getCart()[0].pointsCost, 50);
+
+  const posWithCart = app.renderPOS(state);
+  assert.match(posWithCart, /Premio Puntos Mágicos/);
+  assert.match(posWithCart, /Puntos a canjear:/);
+
+  app.procesarVenta();
+  assert.doesNotMatch(elements.modalContent.markup, /pmRewardBox/);
+  assert.doesNotMatch(elements.modalContent.markup, /pmRewardSelect/);
+  assert.match(elements.modalContent.markup, /Confirmar canje de puntos/);
+  assert.match(elements.modalContent.markup, /Puntos Mágicos \(canje\)/);
+});
+
+test("canje puro de premio en carrito cierra en $0 sin exigir otro producto y descuenta stock", async () => {
+  const state = fixture();
+  state.customers = [{ id: "cust_1", nombre: "Camila", documento: "1010" }];
+  state.products[0].stockActual = 2;
+  const rewards = [{ id: "lrew_1", productId: "product_1", productName: "Shampoo", pointsCost: 50, stock: 2, active: true }];
+  const { app, elements, timers, redeemedCalls, getCart } = loyaltyFrontend(state, { balance: 120, rewards });
+
+  app.setPosTab("canje_puntos");
+  app.PuntosMagicos.selectPosCustomer("cust_1");
+  app.renderPOS(state);
+  while (timers.length) await timers.shift()();
+
+  // Agrega 1 unidad como premio y 1 como venta normal: stock total es 2, una tercera unidad debe bloquearse.
+  app.PuntosMagicos.addRewardToCart("lrew_1");
+  app.setPosTab("productos");
+  app.addToCart("product_1", "Shampoo", 20000);
+  app.addToCart("product_1", "Shampoo", 20000);
+  assert.equal(getCart().length, 2);
+  assert.equal(getCart()[1].cantidad, 1);
+
+  // Quitamos el producto pago para probar el canje puro en $0.
+  app.removeFromCart(1);
+  elements.clienteSelect = { value: "cust_1" };
+  elements.metodoSelect = { value: "Puntos Mágicos" };
+  vm.runInContext("saveDB = async () => true;", app);
+  await app.confirmarVenta();
+
+  assert.equal(redeemedCalls.length, 1);
+  assert.equal(redeemedCalls[0].customerId, "cust_1");
+  assert.equal(redeemedCalls[0].rewardId, "lrew_1");
+  assert.equal(state.sales.length, 1);
+  assert.equal(state.sales[0].total, 0);
+  assert.equal(state.sales[0].metodoPago, "Puntos Mágicos");
+  assert.equal(state.products[0].stockActual, 1);
+  assert.equal(getCart().length, 0);
+});
+
+test("si falla saveDB tras canjear premios del carrito, se revierten las redenciones y el stock", async () => {
+  const state = fixture();
+  state.customers = [{ id: "cust_1", nombre: "Camila", documento: "1010" }];
+  state.products[0].stockActual = 5;
+  const rewards = [{ id: "lrew_1", productId: "product_1", productName: "Shampoo", pointsCost: 40, stock: 5, active: true }];
+  const { app, elements, timers, redeemedCalls, reversedCalls, getCart } = loyaltyFrontend(state, { balance: 100, rewards });
+
+  app.setPosTab("canje_puntos");
+  app.PuntosMagicos.selectPosCustomer("cust_1");
+  app.renderPOS(state);
+  while (timers.length) await timers.shift()();
+
+  app.PuntosMagicos.addRewardToCart("lrew_1");
+  app.PuntosMagicos.addRewardToCart("lrew_1");
+  assert.equal(getCart().length, 2);
+
+  elements.clienteSelect = { value: "cust_1" };
+  elements.metodoSelect = { value: "Puntos Mágicos" };
+  vm.runInContext("saveDB = async () => false;", app);
+  await app.confirmarVenta();
+
+  assert.equal(redeemedCalls.length, 2);
+  assert.equal(reversedCalls.length, 2);
+  assert.deepEqual(reversedCalls.map(r => r.redemptionId), ["lred_1", "lred_2"]);
+  assert.equal(state.sales.length, 0);
+  assert.equal(state.products[0].stockActual, 5);
+  assert.equal(getCart().length, 2);
+});
+
+test("limpiar cliente y cambio de pestaña evitan que quede un cliente previo seleccionado en Canjear puntos", async () => {
+  const state = fixture();
+  state.customers = [
+    { id: "cust_y", nombre: "Cliente Y", documento: "2020" },
+    { id: "cust_x", nombre: "Cliente X", documento: "3030" }
+  ];
+  state.products[0].stockActual = 5;
+  const rewards = [{ id: "lrew_1", productId: "product_1", productName: "Shampoo", pointsCost: 40, stock: 5, active: true }];
+  const { app, elements, timers, getCart } = loyaltyFrontend(state, { balance: 100, rewards });
+
+  // Sin cliente seleccionado, el botón Limpiar cliente existe y está deshabilitado.
+  app.setPosTab("canje_puntos");
+  const initialMarkup = app.renderPOS(state);
+  assert.match(initialMarkup, /id="pmPosClearCustomer"[^>]*disabled/);
+
+  // Se consulta Cliente Y sin agregar premios y se vuelve a Productos: al volver a Canjear puntos no debe quedar Y seleccionado.
+  app.PuntosMagicos.selectPosCustomer("cust_y");
+  assert.match(app.renderPOS(state), /value="cust_y" selected/);
+  app.setPosTab("productos");
+  app.setPosTab("canje_puntos");
+  assert.doesNotMatch(app.renderPOS(state), /value="cust_y" selected/);
+
+  // Se agrega un producto normal + un premio de Cliente Y, y luego se pulsa Limpiar cliente:
+  // se retira el premio de Y, se conserva el producto normal y Procesar venta queda libre (no bloqueado a Y).
+  app.PuntosMagicos.selectPosCustomer("cust_y");
+  app.renderPOS(state);
+  while (timers.length) await timers.shift()();
+  app.PuntosMagicos.addRewardToCart("lrew_1");
+  app.setPosTab("productos");
+  app.addToCart("product_1", "Shampoo", 20000);
+  assert.equal(getCart().length, 2);
+
+  app.setPosTab("canje_puntos");
+  assert.match(app.renderPOS(state), /value="cust_y" selected/);
+  app.PuntosMagicos.clearPosCustomer();
+  assert.equal(getCart().length, 1);
+  assert.equal(getCart()[0].tipo, undefined);
+  assert.doesNotMatch(app.renderPOS(state), /value="cust_y" selected/);
+
+  app.procesarVenta();
+  assert.doesNotMatch(elements.modalContent.markup, /id="clienteSelect" disabled/);
+  assert.doesNotMatch(elements.modalContent.markup, /value="cust_y" selected/);
 });

@@ -31,7 +31,8 @@ Backend liviano (Express + MySQL) que reemplaza el `localStorage` del prototipo
 ## Endpoints
 
 - `GET /api/state` – devuelve todo el estado (productos, servicios, proveedores, clientes, ventas, compras, movimientos).
-- `PUT /api/state` – reemplaza todo el estado (lo usa `saveDB()` del frontend en cada cambio).
+- `PATCH /api/state` – guarda **solo lo que cambió** (lo usa `saveDB()` del frontend). Cuerpo: `{"upserts": {"<colección>": [registros]}, "deletes": {"<colección>": ["id"]}}`. Cada fila se inserta/actualiza o se borra por id dentro de una transacción; no usa `TRUNCATE` ni borrados masivos. Borrar ventas exige la cabecera `X-Sale-Delete-Code`.
+- `PUT /api/state` – reemplaza todo el estado. Queda reservado para importar respaldos; ya no lo usa el guardado normal.
 - `POST /api/migrate` – recibe el JSON de un respaldo de `localStorage`/`exportDatabase()` y lo carga en MySQL (mismo formato que `/api/state`).
 
 ## Uso con el prototipo
@@ -43,7 +44,7 @@ Al iniciar:
 - Si no tiene datos pero el navegador tiene un respaldo en `localStorage` (clave `mujermagicaDB`), se ofrecerá migrarlo automáticamente.
 - Si no hay nada en ningún lado, se siembra con los datos de demostración y se guardan en MySQL.
 
-Cada cambio (crear/editar producto, proveedor, cliente, confirmar venta, etc.) se sincroniza contra `PUT /api/state`, por lo que puedes verificar los datos directamente en MySQL Workbench sobre el esquema `mujermagicabd`.
+Cada cambio (crear/editar producto, proveedor, cliente, confirmar venta, etc.) se sincroniza contra `PATCH /api/state` (solo las filas modificadas), por lo que puedes verificar los datos directamente en MySQL Workbench sobre el esquema `mujermagicabd`.
 
 El dashboard muestra todos los productos cuyo stock actual es menor que el
 stock minimo, sin limitar la lista de alertas a seis productos. El indicador
@@ -220,3 +221,6 @@ simultaneos; no restaures nunca sobre la base real para probar un respaldo.
 Desde esta carpeta, ejecuta `npm test` (Node.js 18 o posterior). Las pruebas usan
 datos aislados y no escriben en MySQL. Cubren ventas mixtas, precio historico,
 stock, costos desconocidos y persistencia mediante consultas simuladas.
+
+## Puntos Mágicos
+Modulo de fidelizacion en `backend-node/loyalty` (API `/api/loyalty`). Ver `docs/loyalty/` (01 diagnostico, 02 fase 1, 03 fase 2: premios y redenciones).

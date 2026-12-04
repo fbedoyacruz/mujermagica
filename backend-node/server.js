@@ -6,6 +6,10 @@ const path = require("path");
 const multer = require("multer");
 const ensureSchema = require("./schema");
 const { getState, replaceState } = require("./state");
+const { applyChanges } = require("./changes");
+const pool = require("./db");
+const { mountLoyalty } = require("./loyalty");
+const { mountAuth } = require("./auth");
 
 const app = express();
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -41,13 +45,18 @@ const uploadImage = multer({
   }
 });
 
-app.use(cors());
+app.use(cors({
+  allowedHeaders: ["Content-Type", "Authorization", "X-Sale-Delete-Code", "X-Loyalty-Actor"],
+  exposedHeaders: ["X-Session-Expires-At"]
+}));
 app.use(express.json({ limit: "10mb" }));
 app.use("/images", express.static(IMAGES_DIR));
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 
-app.get("/api/state", async (req, res) => {
+const auth = mountAuth(app);
+
+app.get("/api/state", auth.requireAuth, async (req, res) => {
   try {
     const state = await getState();
     res.json(state);
@@ -57,7 +66,21 @@ app.get("/api/state", async (req, res) => {
   }
 });
 
-app.put("/api/state", async (req, res) => {
+app.patch("/api/state", auth.requireAuth, async (req, res) => {
+  try {
+    const deletingSales = Array.isArray(req.body?.deletes?.sales) && req.body.deletes.sales.length > 0;
+    if (deletingSales && req.auth.user.role !== "admin") {
+      return res.status(403).json({ error: "Solo un administrador puede eliminar ventas." });
+    }
+    await applyChanges(pool, req.body, req.get("X-Sale-Delete-Code"));
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Error guardando cambios:", err);
+    res.status(err.status || 500).json({ error: err.status ? err.message : "No se pudo guardar la base de datos" });
+  }
+});
+
+app.put("/api/state", auth.requireAuth, auth.requireAdmin, async (req, res) => {
   try {
     await replaceState(req.body, req.get("X-Sale-Delete-Code"));
     res.json({ ok: true });
@@ -68,7 +91,7 @@ app.put("/api/state", async (req, res) => {
 });
 
 // Migración de un respaldo de localStorage (mismo shape que el estado)
-app.post("/api/migrate", async (req, res) => {
+app.post("/api/migrate", auth.requireAuth, auth.requireAdmin, async (req, res) => {
   try {
     await replaceState(req.body, req.get("X-Sale-Delete-Code"));
     res.json({ ok: true });
@@ -78,7 +101,7 @@ app.post("/api/migrate", async (req, res) => {
   }
 });
 
-app.post("/api/upload-image", (req, res) => {
+app.post("/api/upload-image", auth.requireAuth, (req, res) => {
   uploadImage.single("image")(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || "No se pudo procesar la imagen" });
@@ -95,12 +118,20 @@ app.post("/api/upload-image", (req, res) => {
   });
 });
 
+app.use("/api/loyalty", auth.requireAuth);
+app.put("/api/loyalty/rewards", auth.requireAdmin);
+const loyalty = mountLoyalty(app);
+
 const PORT = process.env.PORT || 4000;
 
 ensureSchema()
+  .then(() => loyalty.migrate())
+  .then(() => auth.migrate())
   .then(() => {
     app.listen(PORT, () => {
       console.log(`Backend Mujer Magica escuchando en http://localhost:${PORT}`);
+      loyalty.startExpirationScheduler();
+      auth.startCleanupScheduler();
     });
   })
   .catch(err => {

@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "backup": "node backup.js",
-    "test": "node --test services.test.js"
+    "test": "node --test services.test.js changes.test.js auth/tests/auth.test.js loyalty/tests/rules.test.js loyalty/tests/api.integration.test.js loyalty/tests/rewards.integration.test.js",
+    "test:auth": "node --test auth/tests/auth.test.js",
+    "test:loyalty": "node --test loyalty/tests/rules.test.js loyalty/tests/api.integration.test.js loyalty/tests/rewards.integration.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

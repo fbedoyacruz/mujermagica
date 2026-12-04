@@ -179,14 +179,14 @@ async function replaceState(state, authorizationCode) {
     await conn.query("DELETE FROM customer_payments");
     await conn.query("DELETE FROM customer_credits");
     await conn.query("DELETE FROM services");
-    await conn.query("TRUNCATE TABLE sale_items");
-    await conn.query("TRUNCATE TABLE purchase_items");
-    await conn.query("TRUNCATE TABLE movements");
-    await conn.query("TRUNCATE TABLE sales");
-    await conn.query("TRUNCATE TABLE purchases");
-    await conn.query("TRUNCATE TABLE products");
-    await conn.query("TRUNCATE TABLE customers");
-    await conn.query("TRUNCATE TABLE providers");
+    await conn.query("DELETE FROM sale_items");
+    await conn.query("DELETE FROM purchase_items");
+    await conn.query("DELETE FROM movements");
+    await conn.query("DELETE FROM sales");
+    await conn.query("DELETE FROM purchases");
+    await conn.query("DELETE FROM products");
+    await conn.query("DELETE FROM customers");
+    await conn.query("DELETE FROM providers");
 
     for (const p of state.providers || []) {
       await conn.query("INSERT INTO providers (id, nombre, contacto, telefono, email, activo) VALUES (?, ?, ?, ?, ?, ?)", [

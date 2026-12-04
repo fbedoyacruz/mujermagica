@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mujer Magica - Sistema Completo POS + Inventario + Reportes</title>
   <link rel="icon" type="image/png" href="images/logo_fav_icon.png?v=2" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="auth.js"></script>
+  <script src="vendor/tailwindcss-3.4.17.js"></script>
+  <script>window.tailwind || document.write('<script src="https://cdn.tailwindcss.com"><\/script>');</script>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root { --brand-primary: #f97316; --brand-secondary: #14b8a6; }
@@ -119,6 +121,7 @@
   <div id="modalBackdrop" class="modal-backdrop"><div id="modalContent"></div></div>
   <div id="thermalPrintRoot" aria-hidden="true"></div>
 
+  <script src="puntos-magicos.js"></script>
   <script>
     // ==================== UTILIDADES ====================
     const formatCurrency = (v) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(v || 0);
@@ -156,19 +159,57 @@
     const today = new Date().toISOString();
     const API_BASE = "http://localhost:4000/api";
 
-    // Guarda el estado completo en MySQL (reemplaza el antiguo localStorage)
-    async function saveDB(authorizationCode = "") {
+    // Guardado por cambios: se compara contra lo último guardado y solo se envían filas nuevas, modificadas o eliminadas.
+    const SYNC_COLLECTIONS = ["providers", "customers", "products", "services", "legacyDebts", "sales", "customerCredits", "customerPayments", "purchases", "movements", "investmentMovements"];
+    let lastSavedState = null;
+    let saveChain = null;
+
+    function snapshotCollections(state) {
+      const snapshot = {};
+      for (const name of SYNC_COLLECTIONS) {
+        snapshot[name] = new Map();
+        for (const entry of Array.isArray(state[name]) ? state[name] : []) {
+          if (!entry || typeof entry.id !== "string" || !entry.id) throw new Error(`Registro sin identificador en ${name}`);
+          snapshot[name].set(entry.id, JSON.stringify(entry));
+        }
+      }
+      return snapshot;
+    }
+
+    function markDbSaved(state = db) {
+      lastSavedState = snapshotCollections(state);
+    }
+
+    function buildChanges(state) {
+      const current = snapshotCollections(state);
+      const upserts = {};
+      const deletes = {};
+      let count = 0;
+      for (const name of SYNC_COLLECTIONS) {
+        const previous = lastSavedState ? lastSavedState[name] : new Map();
+        const byId = new Map((Array.isArray(state[name]) ? state[name] : []).map(entry => [entry.id, entry]));
+        upserts[name] = [...current[name]].filter(([id, json]) => previous.get(id) !== json).map(([id]) => byId.get(id));
+        deletes[name] = lastSavedState ? [...previous.keys()].filter(id => !current[name].has(id)) : [];
+        count += upserts[name].length + deletes[name].length;
+      }
+      return { changes: { upserts, deletes }, snapshot: current, count };
+    }
+
+    async function sendChanges(authorizationCode) {
       try {
+        const { changes, snapshot, count } = buildChanges(db);
+        if (count === 0) return true;
         const res = await fetch(`${API_BASE}/state`, {
-          method: "PUT",
+          method: "PATCH",
           headers: { "Content-Type": "application/json", ...(authorizationCode ? { "X-Sale-Delete-Code": authorizationCode } : {}) },
-          body: JSON.stringify(db)
+          body: JSON.stringify(changes)
         });
         if (!res.ok) {
           const failure = await res.json().catch(() => ({}));
           showToast([403, 503].includes(res.status) ? failure.error || "No se autorizó la eliminación." : "No se pudo guardar en MySQL.", "danger");
           return false;
         }
+        lastSavedState = snapshot;
 
         const indicator = document.createElement("div");
         indicator.style.cssText = "position: fixed; top: 20px; right: 20px; background: #10b981; color: white; padding: 8px 16px; border-radius: 6px; font-size: 12px; z-index: 9999; animation: fadeInOut 2s ease-in-out;";
@@ -181,6 +222,14 @@
         showToast("No se pudo guardar en MySQL. ¿Está corriendo el backend en el puerto 4000?", "danger");
         return false;
       }
+    }
+
+    // Los guardados se encadenan para que nunca se superpongan dos envíos de cambios.
+    function saveDB(authorizationCode = "") {
+      const run = saveChain ? saveChain.then(() => sendChanges(authorizationCode)) : sendChanges(authorizationCode);
+      const tail = run.catch(() => {}).then(() => { if (saveChain === tail) saveChain = null; });
+      saveChain = tail;
+      return run;
     }
 
     // Carga el estado completo desde MySQL. Devuelve null si el backend no responde.
@@ -513,7 +562,7 @@
       });
       return Object.entries(productMap).map(([productId, data]) => {
         const product = db.products.find(p => p.id === productId);
-        return { ...product, ...data, ganancia: data.ventas - data.costo, margen: ((data.ventas - data.costo) / data.ventas) * 100 };
+        return { ...product, ...data, ganancia: data.ventas - data.costo, margen: data.ventas > 0 ? ((data.ventas - data.costo) / data.ventas) * 100 : 0 };
       }).sort((a, b) => b.cantidad - a.cantidad).slice(0, limite);
     }
 
@@ -915,7 +964,8 @@
             <td class="px-3 py-2 whitespace-nowrap">${parseBirthDate(c.fechaNacimiento) ? c.fechaNacimiento.split("-").reverse().join("/") : "---"}</td>
             <td class="px-3 py-2 text-right">${ventas}</td>
             <td class="px-3 py-2 text-right">${formatCurrency(totalComprado)}</td>
-            <td class="px-3 py-2"><div class="flex items-center justify-center gap-1"><button type="button" aria-label="Editar ${escapeHtml(c.nombre)}" title="Editar cliente" onclick="showEditCustomerModal('${escapeHtml(c.id)}')" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900">✏️</button><button type="button" aria-label="Eliminar ${escapeHtml(c.nombre)}" title="Eliminar cliente" onclick="eliminarCliente('${escapeHtml(c.id)}')" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm text-red-700 hover:bg-red-50">🗑️</button></div></td>
+            <td class="px-3 py-2 text-right">${globalThis.PuntosMagicos ? PuntosMagicos.pointsCell(c.id) : "---"}</td>
+            <td class="px-3 py-2"><div class="flex items-center justify-center gap-1"><button type="button" aria-label="Editar ${escapeHtml(c.nombre)}" title="Editar cliente" onclick="showEditCustomerModal('${escapeHtml(c.id)}')" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900">✏️</button>${globalThis.PuntosMagicos ? PuntosMagicos.reconcileButton(c.id, c.nombre) : ""}<button type="button" aria-label="Eliminar ${escapeHtml(c.nombre)}" title="Eliminar cliente" onclick="eliminarCliente('${escapeHtml(c.id)}')" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm text-red-700 hover:bg-red-50">🗑️</button></div></td>
           </tr>
         `;
       }).join("");
@@ -934,9 +984,9 @@
           <div class="overflow-x-auto rounded-xl border bg-white">
             <table class="min-w-full text-sm">
               <thead class="bg-slate-50 text-xs uppercase border-b">
-                <tr><th class="px-3 py-2 text-left">Nombre</th><th class="px-3 py-2 text-left">Documento</th><th class="px-3 py-2 text-left">Teléfono</th><th class="px-3 py-2 text-left">Correo</th><th class="px-3 py-2 text-left">Nacimiento</th><th class="px-3 py-2 text-right">Ventas</th><th class="px-3 py-2 text-right">Total comprado</th><th class="px-3 py-2 text-center">Acción</th></tr>
+                <tr><th class="px-3 py-2 text-left">Nombre</th><th class="px-3 py-2 text-left">Documento</th><th class="px-3 py-2 text-left">Teléfono</th><th class="px-3 py-2 text-left">Correo</th><th class="px-3 py-2 text-left">Nacimiento</th><th class="px-3 py-2 text-right">Ventas</th><th class="px-3 py-2 text-right">                Total comprado</th><th class="px-3 py-2 text-right">Puntos</th><th class="px-3 py-2 text-center">Acción</th></tr>
               </thead>
-              <tbody>${rows || '<tr><td colspan="8" class="px-3 py-4 text-center text-slate-500">Sin clientes</td></tr>'}</tbody>
+                              <tbody>${rows || '<tr><td colspan="9" class="px-3 py-4 text-center text-slate-500">Sin clientes</td></tr>'}</tbody>
             </table>
           </div>
         </div>
@@ -1313,13 +1363,17 @@
       if (!customer) return showToast("Selecciona un cliente registrado", "warning");
       if (!Number.isFinite(balance) || balance <= 0 || balance > 9999999999.99 || !Number.isFinite(amount) || amount <= 0 || amount > balance) return showToast("El abono debe ser mayor que cero y no superar el saldo de la deuda", "warning");
       if (appState.cart.some(item => item.tipo === "cartera_antigua")) return showToast("El carrito ya tiene un abono de cartera antigua. Confírmalo o retíralo primero.", "warning");
+      if (appState.cart.some(item => item.tipo === "premio_puntos" && item.customerId !== customer.id)) return showToast("El carrito ya tiene premios asignados a otro cliente. Retíralos o usa el mismo cliente.", "warning");
       appState.cart.push({ tipo: "cartera_antigua", debtId: debt?.id || uid("legacy"), customerId: customer.id, nombre: `Abono cartera antigua - ${customer.nombre}`, cantidad: 1, precio: Number(amount.toFixed(2)), montoInicial: debt?.monto ?? Number(balance.toFixed(2)), saldoAnterior: balance, saldoPosterior: Number((balance - amount).toFixed(2)), observaciones: document.getElementById("posLegacyNotes")?.value.trim() || "" });
       updateCartBadge();
       renderView();
     }
 
     function setPosTab(tab) {
-      if (!["productos", "servicios", "mayorista", "cartera_antigua"].includes(tab)) return;
+      if (!["productos", "servicios", "mayorista", "cartera_antigua", "canje_puntos"].includes(tab)) return;
+      if (appState.posTab === "canje_puntos" && tab !== "canje_puntos" && globalThis.PuntosMagicos?.resetPosCustomerIfIdle) {
+        PuntosMagicos.resetPosCustomerIfIdle();
+      }
       appState.posTab = tab;
       renderView();
       if (["productos", "mayorista"].includes(tab)) focusBarcodeScanner();
@@ -1440,6 +1494,7 @@
         return false;
       }
       showToast("Abono registrado", "success");
+      if (globalThis.PuntosMagicos) PuntosMagicos.afterCreditPayment(payment);
       renderView();
       verComprobanteAbono(payment.id);
       return true;
@@ -1655,7 +1710,7 @@
     }
 
     function getItemDiscountPerUnit(item) {
-      if (item.tipo || !item.productId) return 0;
+      if (item.tipo === "servicio" || item.tipo === "cartera_antigua" || !item.productId) return 0;
       const price = Math.max(0, Number(item.precio) || 0);
       const value = Math.max(0, Number(item.descuentoValor) || 0);
       const discount = item.descuentoTipo === "porcentaje"
@@ -1721,8 +1776,10 @@
       const cartSubtotal = appState.cart.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
       const cartDiscountTotal = appState.cart.reduce((sum, item) => sum + getItemDiscountTotal(item), 0);
       const cartTotal = cartSubtotal - cartDiscountTotal;
+      const cartPointsTotal = appState.cart.filter(item => item.tipo === "premio_puntos").reduce((sum, item) => sum + Number(item.pointsCost || 0) * (Number(item.cantidad) || 1), 0);
 
       const cartItems = appState.cart.length > 0 ? appState.cart.map((item, idx) => {
+        const isReward = item.tipo === "premio_puntos";
         const isProduct = !item.tipo && Boolean(item.productId);
         const discountTotal = getItemDiscountTotal(item);
         const lineSubtotal = item.precio * item.cantidad;
@@ -1740,17 +1797,18 @@
             </label>
           </div>` : "";
         return `
-        <div class="bg-white p-3 rounded-lg border space-y-2">
+        <div class="${isReward ? "bg-amber-50/70 border-amber-300" : "bg-white"} p-3 rounded-lg border space-y-2">
           <div>
-            <p class="font-semibold text-sm break-words">${escapeHtml(item.nombre)}</p>
+            <p class="font-semibold text-sm break-words">${isReward ? "🎁 " : ""}${escapeHtml(item.nombre)}</p>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs text-slate-500">${formatCurrency(item.precio)}${item.tipo === "cartera_antigua" ? ` · Saldo restante: ${formatCurrency(item.saldoPosterior)}` : ` c/u${item.tipo === "servicio" ? "" : ` · ${item.tipoPrecio === "mayorista" ? "Por mayor" : "Al detal"}`}`}</p>
-              <div class="${item.tipo === "cartera_antigua" ? "hidden" : "flex"} shrink-0 items-center gap-1">
+              <p class="text-xs ${isReward ? "text-amber-900 font-semibold" : "text-slate-500"}">${isReward ? `Premio Puntos Mágicos · -${Number(item.pointsCost || 0).toLocaleString("es-CO")} pts` : `${formatCurrency(item.precio)}${item.tipo === "cartera_antigua" ? ` · Saldo restante: ${formatCurrency(item.saldoPosterior)}` : ` c/u${item.tipo === "servicio" ? "" : ` · ${item.tipoPrecio === "mayorista" ? "Por mayor" : "Al detal"}`}`}`}</p>
+              <div class="${item.tipo === "cartera_antigua" || isReward ? "hidden" : "flex"} shrink-0 items-center gap-1">
                 <button type="button" onclick="changeCartQuantity(${idx}, -1)" aria-label="Disminuir cantidad" class="w-6 h-6 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">−</button>
                 <input type="number" id="cart-qty-${idx}" value="${item.cantidad}" min="1" aria-label="Cantidad" class="w-10 h-6 px-1 border border-slate-300 rounded text-center text-xs font-semibold" onchange="updateCartQuantity(${idx}, this.value)" />
                 <button type="button" onclick="changeCartQuantity(${idx}, 1)" aria-label="Aumentar cantidad" class="w-6 h-6 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">+</button>
               </div>
             </div>
+            ${isReward ? `<p class="text-xs text-slate-500">Cliente: ${escapeHtml(item.customerName || "")} · Ref. ${formatCurrency(item.precio)} (100% dcto)</p>` : ""}
             ${item.tipo === "servicio" ? `<p class="text-xs text-slate-500 break-words">Servicio${item.observaciones ? `: ${escapeHtml(item.observaciones)}` : ""}</p><button type="button" onclick="showServiceSaleModal(null, ${idx})" class="text-xs font-semibold text-teal-700">Editar precio y detalles</button>` : ""}
           </div>
           ${discountControls}
@@ -1784,14 +1842,15 @@
         ? `No hay productos para ${activeFilters.join(" y ")}.`
         : "No hay productos disponibles con ese criterio.";
       const serviceOptions = (st.services || []).filter(service => service.activo !== false && service.nombre.toLowerCase().includes(criteria)).map(service => `<option value="${escapeHtml(service.id)}" data-price="${service.precioSugerido ?? ""}" data-cost="${service.costoSugerido ?? ""}" ${service.id === appState.selectedPosServiceId ? "selected" : ""}>${escapeHtml(service.nombre)}${service.precioSugerido == null ? " · Precio variable" : ` · ${formatCurrency(service.precioSugerido)}`}</option>`).join("");
-      const barcodeScanner = ["servicios", "cartera_antigua"].includes(appState.posTab) ? "" : `<div class="view-card mb-4"><label for="barcodeScannerInput" class="mb-1 block text-sm font-semibold">Escanear producto</label><div class="flex gap-2"><input id="barcodeScannerInput" type="text" inputmode="none" autocomplete="off" spellcheck="false" placeholder="Escanea el código de barras y presiona Enter" onkeydown="handleBarcodeScanner(event)" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm font-mono" /><button type="button" onclick="procesarCodigoBarras()" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Agregar</button></div><p class="mt-1 text-xs text-slate-500">El escáner debe enviar Enter al terminar la lectura.</p></div>`;
-      const tabs = `<div role="tablist" aria-label="Tipo de venta" class="flex flex-wrap border-b mb-4">${[["productos", "Productos"], ["servicios", "Servicios"], ["mayorista", "Por mayor"], ["cartera_antigua", "Cartera antigua"]].map(([tab, label]) => `<button type="button" role="tab" aria-selected="${appState.posTab === tab}" onclick="setPosTab('${tab}')" class="px-4 py-2 text-sm font-semibold ${appState.posTab === tab ? "border-b-2 border-teal-700 text-teal-700" : "text-slate-500"}">${label}</button>`).join("")}</div>`;
+      const barcodeScanner = ["servicios", "cartera_antigua", "canje_puntos"].includes(appState.posTab) ? "" : `<div class="view-card mb-4"><label for="barcodeScannerInput" class="mb-1 block text-sm font-semibold">Escanear producto</label><div class="flex gap-2"><input id="barcodeScannerInput" type="text" inputmode="none" autocomplete="off" spellcheck="false" placeholder="Escanea el código de barras y presiona Enter" onkeydown="handleBarcodeScanner(event)" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm font-mono" /><button type="button" onclick="procesarCodigoBarras()" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Agregar</button></div><p class="mt-1 text-xs text-slate-500">El escáner debe enviar Enter al terminar la lectura.</p></div>`;
+      const posTabsList = [["productos", "Productos"], ["servicios", "Servicios"], ["mayorista", "Por mayor"], ["cartera_antigua", "Cartera antigua"], ...(globalThis.PuntosMagicos ? [["canje_puntos", "🎁 Canjear puntos"]] : [])];
+      const tabs = `<div role="tablist" aria-label="Tipo de venta" class="flex flex-wrap border-b mb-4">${posTabsList.map(([tab, label]) => `<button type="button" role="tab" aria-selected="${appState.posTab === tab}" onclick="setPosTab('${tab}')" class="px-4 py-2 text-sm font-semibold ${appState.posTab === tab ? "border-b-2 border-teal-700 text-teal-700" : "text-slate-500"}">${label}</button>`).join("")}</div>`;
 
       return `
         ${barcodeScanner}
         <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <div class="xl:col-span-2"><div class="view-card">${tabs}${appState.posTab === "cartera_antigua" ? renderLegacyDebtForm(st) : appState.posTab === "servicios" ? `<div class="flex flex-wrap justify-between items-center gap-3 mb-4"><div><h3 class="text-lg font-bold">Agregar servicio</h3><p class="text-sm text-slate-500">Elige un procedimiento y registra su valor acordado.</p></div><button type="button" onclick="cambiarRuta('servicios')" class="text-sm font-semibold text-teal-700">Administrar cat&aacute;logo</button></div>${serviceOptions ? `<div class="grid grid-cols-1 gap-3 md:grid-cols-2"><div class="md:col-span-2"><label for="posServiceSelect" class="block text-xs font-semibold text-slate-500 mb-1">Procedimiento</label><select id="posServiceSelect" onchange="onPosServiceSelected(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm"><option value="">Selecciona un servicio</option>${serviceOptions}</select></div><div><label for="posServicePrice" class="block text-xs font-semibold text-slate-500 mb-1">Valor del servicio</label><input id="posServicePrice" type="number" min="0.01" max="9999999999.99" step="0.01" value="${(st.services || []).find(service => service.id === appState.selectedPosServiceId)?.precioSugerido ?? ""}" placeholder="Ingresa el valor acordado" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div><label for="posServiceCost" class="block text-xs font-semibold text-slate-500 mb-1">Costo directo (opcional)</label><input id="posServiceCost" type="number" min="0" max="9999999999.99" step="0.01" value="${(st.services || []).find(service => service.id === appState.selectedPosServiceId)?.costoSugerido ?? ""}" placeholder="Costo de insumos" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div class="md:col-span-2"><label for="posServiceNotes" class="block text-xs font-semibold text-slate-500 mb-1">Observaciones del procedimiento (opcional)</label><input id="posServiceNotes" type="text" maxlength="500" placeholder="Ej.: cabello largo, tono aplicado" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div class="md:col-span-2"><button type="button" onclick="addSelectedServiceToCart()" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Agregar servicio al carrito</button></div></div>` : '<p class="text-sm text-slate-500">No hay servicios disponibles con ese criterio.</p>'}` : `<div class="flex flex-col gap-3 mb-3"><h3 class="text-lg font-bold">🛍️ Productos disponibles</h3><div class="grid grid-cols-1 gap-3 md:grid-cols-2"><div><label for="posBrandFilter" class="block text-xs font-semibold text-slate-500 mb-1">Filtrar por marca</label><select id="posBrandFilter" onchange="setPosBrandFilter(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm">${brandOptions}</select></div><div><label for="posCategoryFilter" class="block text-xs font-semibold text-slate-500 mb-1">Filtrar por categoría</label><select id="posCategoryFilter" onchange="setPosCategoryFilter(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm">${categoryOptions}</select></div></div></div><div class="grid grid-cols-2 md:grid-cols-3 gap-3">${cards || `<div class="col-span-2 md:col-span-3 rounded-lg border border-dashed p-4 text-sm text-slate-500 text-center">${emptyMessage}</div>`}</div>`}</div></div>
-          <div><div class="view-card flex max-h-[calc(100vh-2rem)] flex-col xl:sticky xl:top-4"><h3 class="text-lg font-bold mb-3">🛒 Carrito</h3><div class="cart-items-list bg-slate-50 p-3 mb-3 min-h-0 flex-1 max-h-[34rem] overflow-y-auto space-y-2">${cartItems}</div><div class="bg-blue-50 p-3 rounded-lg space-y-1 mb-3 text-sm"><div class="flex justify-between"><span>Subtotal:</span><span class="font-semibold">${formatCurrency(cartSubtotal)}</span></div>${cartDiscountTotal > 0 ? `<div class="flex justify-between text-red-700"><span>Descuento:</span><span class="font-semibold">-${formatCurrency(cartDiscountTotal)}</span></div>` : ""}<div class="flex justify-between border-t pt-1 text-base"><span class="font-bold">Total:</span><span class="font-bold text-lg text-slate-900">${formatCurrency(cartTotal)}</span></div></div><button onclick="procesarVenta()" class="w-full rounded-lg bg-slate-900 text-white px-4 py-3 font-semibold" ${appState.cart.length === 0 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>Procesar venta</button></div></div>
+          <div class="xl:col-span-2"><div class="view-card">${tabs}${appState.posTab === "canje_puntos" && globalThis.PuntosMagicos ? PuntosMagicos.renderPosTab(st, search) : appState.posTab === "cartera_antigua" ? renderLegacyDebtForm(st) : appState.posTab === "servicios" ? `<div class="flex flex-wrap justify-between items-center gap-3 mb-4"><div><h3 class="text-lg font-bold">Agregar servicio</h3><p class="text-sm text-slate-500">Elige un procedimiento y registra su valor acordado.</p></div><button type="button" onclick="cambiarRuta('servicios')" class="text-sm font-semibold text-teal-700">Administrar cat&aacute;logo</button></div>${serviceOptions ? `<div class="grid grid-cols-1 gap-3 md:grid-cols-2"><div class="md:col-span-2"><label for="posServiceSelect" class="block text-xs font-semibold text-slate-500 mb-1">Procedimiento</label><select id="posServiceSelect" onchange="onPosServiceSelected(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm"><option value="">Selecciona un servicio</option>${serviceOptions}</select></div><div><label for="posServicePrice" class="block text-xs font-semibold text-slate-500 mb-1">Valor del servicio</label><input id="posServicePrice" type="number" min="0.01" max="9999999999.99" step="0.01" value="${(st.services || []).find(service => service.id === appState.selectedPosServiceId)?.precioSugerido ?? ""}" placeholder="Ingresa el valor acordado" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div><label for="posServiceCost" class="block text-xs font-semibold text-slate-500 mb-1">Costo directo (opcional)</label><input id="posServiceCost" type="number" min="0" max="9999999999.99" step="0.01" value="${(st.services || []).find(service => service.id === appState.selectedPosServiceId)?.costoSugerido ?? ""}" placeholder="Costo de insumos" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div class="md:col-span-2"><label for="posServiceNotes" class="block text-xs font-semibold text-slate-500 mb-1">Observaciones del procedimiento (opcional)</label><input id="posServiceNotes" type="text" maxlength="500" placeholder="Ej.: cabello largo, tono aplicado" class="w-full rounded-lg border px-3 py-2 text-sm" /></div><div class="md:col-span-2"><button type="button" onclick="addSelectedServiceToCart()" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Agregar servicio al carrito</button></div></div>` : '<p class="text-sm text-slate-500">No hay servicios disponibles con ese criterio.</p>'}` : `<div class="flex flex-col gap-3 mb-3"><h3 class="text-lg font-bold">🛍️ Productos disponibles</h3><div class="grid grid-cols-1 gap-3 md:grid-cols-2"><div><label for="posBrandFilter" class="block text-xs font-semibold text-slate-500 mb-1">Filtrar por marca</label><select id="posBrandFilter" onchange="setPosBrandFilter(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm">${brandOptions}</select></div><div><label for="posCategoryFilter" class="block text-xs font-semibold text-slate-500 mb-1">Filtrar por categoría</label><select id="posCategoryFilter" onchange="setPosCategoryFilter(this.value)" class="w-full rounded-lg border px-3 py-2 text-sm">${categoryOptions}</select></div></div></div><div class="grid grid-cols-2 md:grid-cols-3 gap-3">${cards || `<div class="col-span-2 md:col-span-3 rounded-lg border border-dashed p-4 text-sm text-slate-500 text-center">${emptyMessage}</div>`}</div>`}</div></div>
+          <div><div class="view-card flex max-h-[calc(100vh-2rem)] flex-col xl:sticky xl:top-4"><h3 class="text-lg font-bold mb-3">🛒 Carrito</h3><div class="cart-items-list bg-slate-50 p-3 mb-3 min-h-0 flex-1 max-h-[34rem] overflow-y-auto space-y-2">${cartItems}</div><div class="bg-blue-50 p-3 rounded-lg space-y-1 mb-3 text-sm"><div class="flex justify-between"><span>Subtotal:</span><span class="font-semibold">${formatCurrency(cartSubtotal)}</span></div>${cartDiscountTotal > 0 ? `<div class="flex justify-between text-red-700"><span>Descuento:</span><span class="font-semibold">-${formatCurrency(cartDiscountTotal)}</span></div>` : ""}${cartPointsTotal > 0 ? `<div class="flex justify-between text-amber-800"><span>Puntos a canjear:</span><span class="font-semibold">-${cartPointsTotal.toLocaleString("es-CO")} pts</span></div>` : ""}<div class="flex justify-between border-t pt-1 text-base"><span class="font-bold">Total:</span><span class="font-bold text-lg text-slate-900">${formatCurrency(cartTotal)}</span></div></div><button onclick="procesarVenta()" class="w-full rounded-lg bg-slate-900 text-white px-4 py-3 font-semibold" ${appState.cart.length === 0 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>Procesar venta</button></div></div>
         </div>
       `;
     }
@@ -1898,7 +1957,8 @@
         { id: "productos", label: "Productos", icon: "📦", title: "Catálogo de productos", render: renderProductos },
         { id: "servicios", label: "Servicios", icon: "✂️", title: "Servicios personalizados", render: renderServicios },
         { id: "proveedores", label: "Proveedores", icon: "🏢", title: "Gestión de proveedores", render: renderProveedores },
-        { id: "clientes", label: "Clientes", icon: "👥", title: "Gestión de clientes", render: renderClientes }
+        { id: "clientes", label: "Clientes", icon: "👥", title: "Gestión de clientes", render: renderClientes },
+        { id: "redimibles", label: "Productos redimibles", icon: "🎁", title: "Productos redimibles por Puntos Mágicos", render: st => globalThis.PuntosMagicos ? PuntosMagicos.renderRedimibles(st) : "" }
       ]},
       { categoria: "REPORTES", routes: [
         { id: "reportes", label: "Reportes", icon: "📈", title: "Análisis y reportes", render: renderReportes }
@@ -1935,9 +1995,12 @@
     }
 
     function cambiarRuta(rutaId) {
+      if (appState.currentRoute === "pos" && rutaId !== "pos" && globalThis.PuntosMagicos?.resetPosCustomerIfIdle) {
+        PuntosMagicos.resetPosCustomerIfIdle();
+      }
       appState.currentRoute = rutaId;
       renderView();
-      if (rutaId === "pos" && appState.posTab !== "servicios") focusBarcodeScanner();
+      if (rutaId === "pos" && !["servicios", "cartera_antigua", "canje_puntos"].includes(appState.posTab)) focusBarcodeScanner();
     }
 
     function setPosBrandFilter(brand) {
@@ -1964,7 +2027,7 @@
 
     function getProductCartQuantity(productId, exceptIndex = -1) {
       return appState.cart.reduce((quantity, item, index) => {
-        if (index === exceptIndex || item.tipo || item.productId !== productId) return quantity;
+        if (index === exceptIndex || item.tipo === "servicio" || item.tipo === "cartera_antigua" || item.productId !== productId) return quantity;
         return quantity + (Number(item.cantidad) || 0);
       }, 0);
     }
@@ -1984,7 +2047,7 @@
     function validateCartProductStock() {
       const quantities = new Map();
       for (const item of appState.cart) {
-        if (item.tipo || !item.productId) continue;
+        if (item.tipo === "servicio" || item.tipo === "cartera_antigua" || !item.productId) continue;
         quantities.set(item.productId, (quantities.get(item.productId) || 0) + (Number(item.cantidad) || 0));
       }
       for (const [productId, quantity] of quantities) {
@@ -2000,7 +2063,7 @@
 
     function addToCart(productId, nombre, precio) {
       const tipoPrecio = getPosPriceMode();
-      const existingIndex = appState.cart.findIndex(c => c.productId === productId && (c.tipoPrecio || "detal") === tipoPrecio);
+      const existingIndex = appState.cart.findIndex(c => !c.tipo && c.productId === productId && (c.tipoPrecio || "detal") === tipoPrecio);
       const existing = existingIndex >= 0 ? appState.cart[existingIndex] : null;
       if (!ensureProductStock(productId, (existing?.cantidad || 0) + 1, existingIndex)) return;
       if (tipoPrecio === "mayorista" && (!Number.isFinite(Number(precio)) || Number(precio) <= 0)) {
@@ -2029,7 +2092,7 @@
     function addToCartQty(productId, nombre, precio, tipoPrecio = getPosPriceMode()) {
       const input = document.getElementById(`qty-${productId}`);
       const cantidad = parseInt(input.value) || 1;
-      const existingIndex = appState.cart.findIndex(c => c.productId === productId && (c.tipoPrecio || "detal") === tipoPrecio);
+      const existingIndex = appState.cart.findIndex(c => !c.tipo && c.productId === productId && (c.tipoPrecio || "detal") === tipoPrecio);
       const existing = existingIndex >= 0 ? appState.cart[existingIndex] : null;
       if (!ensureProductStock(productId, (existing?.cantidad || 0) + cantidad, existingIndex)) return;
       if (tipoPrecio === "mayorista" && (!Number.isFinite(Number(precio)) || Number(precio) <= 0)) {
@@ -2080,7 +2143,7 @@
         return;
       }
 
-      const existing = appState.cart.find(item => item.productId === product.id && (item.tipoPrecio || "detal") === tipoPrecio);
+      const existing = appState.cart.find(item => !item.tipo && item.productId === product.id && (item.tipoPrecio || "detal") === tipoPrecio);
       const cantidadActual = existing?.cantidad || 0;
       const existingIndex = existing ? appState.cart.indexOf(existing) : -1;
       if (!ensureProductStock(product.id, cantidadActual + 1, existingIndex)) {
@@ -2096,7 +2159,7 @@
     }
 
     function changeCartQuantity(index, change) {
-      if (appState.cart[index]?.tipo === "cartera_antigua") return;
+      if (["cartera_antigua", "premio_puntos"].includes(appState.cart[index]?.tipo)) return;
       const input = document.getElementById(`cart-qty-${index}`);
       let newValue = parseInt(input.value) + change;
       if (newValue < 1) newValue = 1;
@@ -2109,7 +2172,7 @@
     }
 
     function updateCartQuantity(index, value) {
-      if (appState.cart[index]?.tipo === "cartera_antigua") return;
+      if (["cartera_antigua", "premio_puntos"].includes(appState.cart[index]?.tipo)) return;
       let newValue = parseInt(value) || 1;
       if (newValue < 1) newValue = 1;
       const item = appState.cart[index];
@@ -2150,37 +2213,45 @@
     function procesarVenta() {
       if (appState.cart.length === 0) return;
       const legacyCustomerId = appState.cart.find(item => item.tipo === "cartera_antigua")?.customerId;
+      const rewardItems = appState.cart.filter(item => item.tipo === "premio_puntos");
+      const rewardCustomerId = rewardItems[0]?.customerId;
+      const lockedCustomerId = legacyCustomerId || rewardCustomerId;
+      const cartPointsTotal = rewardItems.reduce((sum, item) => sum + Number(item.pointsCost || 0) * (Number(item.cantidad) || 1), 0);
 
       const cartSummary = appState.cart.map(item => {
         const subtotal = item.precio * item.cantidad;
         const discount = getItemDiscountTotal(item);
-        return `<div class="grid grid-cols-[1fr_auto] gap-x-3 text-sm py-2 border-b border-slate-200 last:border-b-0"><span class="truncate">${escapeHtml(item.nombre)} · ${item.cantidad} x ${formatCurrency(item.precio)}</span><span class="font-semibold whitespace-nowrap">${formatCurrency(subtotal - discount)}</span>${discount > 0 ? `<span class="text-xs text-red-700">Descuento: -${formatCurrency(discount)}</span>` : ""}</div>`;
+        const isReward = item.tipo === "premio_puntos";
+        return `<div class="grid grid-cols-[1fr_auto] gap-x-3 text-sm py-2 border-b border-slate-200 last:border-b-0"><span class="truncate">${isReward ? "🎁 " : ""}${escapeHtml(item.nombre)} · ${isReward ? `Premio (-${Number(item.pointsCost || 0).toLocaleString("es-CO")} pts)` : `${item.cantidad} x ${formatCurrency(item.precio)}`}</span><span class="font-semibold whitespace-nowrap">${formatCurrency(subtotal - discount)}</span>${discount > 0 ? `<span class="text-xs ${isReward ? "text-amber-800" : "text-red-700"}">${isReward ? `Canje de puntos (100% dcto sobre ${formatCurrency(subtotal)})` : `Descuento: -${formatCurrency(discount)}`}</span>` : ""}</div>`;
       }).join("");
       const subtotal = appState.cart.reduce((s, i) => s + i.precio * i.cantidad, 0);
       const descuentoTotal = appState.cart.reduce((sum, item) => sum + getItemDiscountTotal(item), 0);
       const iva = 0;
       const subtotalNeto = subtotal - descuentoTotal;
       const total = subtotalNeto + iva;
+      const isPureReward = rewardItems.length > 0 && subtotalNeto === 0;
 
       const div = document.createElement("div");
       div.className = "modal-content modal-wide";
       div.innerHTML = `
         <div class="modal-header">
-          <h3 class="text-lg font-bold">Procesar venta</h3>
+          <h3 class="text-lg font-bold">${isPureReward ? "Confirmar canje de puntos" : "Procesar venta"}</h3>
         </div>
         <div class="modal-body">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label class="block text-sm font-semibold mb-1">Cliente</label>
-              <select id="clienteSelect" ${legacyCustomerId ? "disabled" : ""} class="w-full px-3 py-2 border rounded-lg text-sm">
+              <select id="clienteSelect" ${lockedCustomerId ? "disabled" : ""} class="w-full px-3 py-2 border rounded-lg text-sm">
                 <option value="">-- Venta al contado --</option>
-                ${db.customers.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === legacyCustomerId ? "selected" : ""}>${escapeHtml(c.nombre)}</option>`).join("")}
+                ${db.customers.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === lockedCustomerId ? "selected" : ""}>${escapeHtml(c.nombre)}</option>`).join("")}
               </select>
             </div>
             <div>
               <label class="block text-sm font-semibold mb-1">Método de pago</label>
-              <select id="metodoSelect" onchange="actualizarCampoComision(); actualizarCamposCredito(); actualizarAbonoInicial(true)" class="w-full px-3 py-2 border rounded-lg text-sm">
-                ${paymentMethods.filter(method => !legacyCustomerId || method.value !== "Credito").map(method => `<option value="${escapeHtml(method.value)}">${escapeHtml(method.label)}</option>`).join("")}
+              <select id="metodoSelect" onchange="actualizarCampoComision(); actualizarCamposCredito(); actualizarAbonoInicial(true)"${isPureReward ? " disabled" : ""} class="w-full px-3 py-2 border rounded-lg text-sm">
+                ${isPureReward
+                  ? '<option value="Puntos Mágicos" selected>Puntos Mágicos (canje)</option>'
+                  : paymentMethods.filter(method => !legacyCustomerId || method.value !== "Credito").map(method => `<option value="${escapeHtml(method.value)}">${escapeHtml(method.label)}</option>`).join("")}
               </select>
             </div>
           </div>
@@ -2221,6 +2292,7 @@
           <div class="bg-slate-50 p-2 rounded-lg mt-2 text-sm space-y-1 border-2 border-slate-900">
             <div class="flex justify-between"><span>Subtotal:</span><span class="font-semibold">${formatCurrency(subtotal)}</span></div>
             ${descuentoTotal > 0 ? `<div class="flex justify-between text-red-700"><span>Descuento:</span><span class="font-semibold">-${formatCurrency(descuentoTotal)}</span></div>` : ""}
+            ${cartPointsTotal > 0 ? `<div class="flex justify-between text-amber-800"><span>Puntos a canjear:</span><span class="font-semibold">-${cartPointsTotal.toLocaleString("es-CO")} pts</span></div>` : ""}
             <div class="flex justify-between"><span>Subtotal con descuento:</span><span class="font-semibold">${formatCurrency(subtotalNeto)}</span></div>
             <div class="flex justify-between"><span>IVA:</span><span class="font-semibold">${formatCurrency(iva)}</span></div>
             <div id="commissionAmountRow" data-base="${total}" class="hidden flex justify-between"><span id="commissionAmountLabel">Comisión:</span><span id="commissionAmountValue" class="font-semibold">${formatCurrency(0)}</span></div>
@@ -2231,7 +2303,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" onclick="cerrarModal()" class="flex-1 px-3 py-2 border rounded-lg font-semibold text-sm">Cancelar</button>
-          <button type="button" onclick="confirmarVenta()" class="flex-1 px-3 py-2 bg-slate-900 text-white rounded-lg font-semibold text-sm">Confirmar</button>
+          <button type="button" onclick="confirmarVenta()" class="flex-1 px-3 py-2 bg-slate-900 text-white rounded-lg font-semibold text-sm">${isPureReward ? "Confirmar canje" : "Confirmar"}</button>
         </div>
       `;
 
@@ -2389,12 +2461,25 @@
       if (!validateCartProductStock()) return;
       const selectedClienteId = document.getElementById("clienteSelect").value;
       const clienteId = selectedClienteId || DEFAULT_CUSTOMER_ID;
-      const metodo = document.getElementById("metodoSelect").value;
-      const comisionInput = document.getElementById("commissionSelect")?.value || "";
+      const rewardItems = appState.cart.filter(item => item.tipo === "premio_puntos");
+      if (rewardItems.length) {
+        if (!globalThis.PuntosMagicos) return showToast("El módulo de Puntos Mágicos no está disponible.", "warning");
+        if (!selectedClienteId || !db.customers.some(customer => customer.id === clienteId) || rewardItems.some(item => item.customerId !== clienteId)) {
+          return showToast("Los premios del carrito deben corresponder al cliente registrado seleccionado.", "warning");
+        }
+      }
+
+      const subtotal = appState.cart.reduce((s, i) => s + i.precio * i.cantidad, 0);
+      const descuentoTotal = appState.cart.reduce((sum, item) => sum + getItemDiscountTotal(item), 0);
+      const iva = 0;
+      const subtotalNeto = subtotal - descuentoTotal;
+      const isPureReward = rewardItems.length > 0 && subtotalNeto === 0;
+      const metodo = isPureReward ? "Puntos Mágicos" : document.getElementById("metodoSelect").value;
+      const comisionInput = isPureReward ? "" : (document.getElementById("commissionSelect")?.value || "");
       const abonoInicial = metodo === "Credito" ? Number(document.getElementById("creditInitialPaymentAmount")?.value || 0) : 0;
       const metodoAbonoInicial = document.getElementById("creditInitialPaymentMethod")?.value || "";
       const porcentajeAbonoInicial = Number(document.getElementById("creditInitialCommissionRate")?.value || 0);
-      const requiereComision = commissionPaymentMethods.has(metodo);
+      const requiereComision = !isPureReward && commissionPaymentMethods.has(metodo);
       if (metodo === "Credito" && !selectedClienteId) {
         showToast("Debe seleccionar un cliente para ventas a crédito.", "warning");
         return;
@@ -2415,10 +2500,6 @@
         item.saldoPosterior = Number((balance - item.precio).toFixed(2));
       }
 
-      const subtotal = appState.cart.reduce((s, i) => s + i.precio * i.cantidad, 0);
-      const descuentoTotal = appState.cart.reduce((sum, item) => sum + getItemDiscountTotal(item), 0);
-      const iva = 0;
-      const subtotalNeto = subtotal - descuentoTotal;
       const comisionValor = requiereComision ? calcularValorComision(subtotalNeto + iva, comisionInput) : 0;
       const total = subtotalNeto + iva + (metodo === "QR" ? 0 : comisionValor);
       if (metodo === "Credito" && (!Number.isFinite(abonoInicial) || abonoInicial < 0 || abonoInicial > total)) {
@@ -2455,6 +2536,15 @@
         comisionEntidadValor,
         netoRecibido
       };
+
+      let redeemedIds = [];
+      if (rewardItems.length) {
+        appState.savingSale = true;
+        const redeemResult = await PuntosMagicos.redeemItems(clienteId, rewardItems, sale.id);
+        appState.savingSale = false;
+        if (!redeemResult?.ok) return;
+        redeemedIds = redeemResult.redemptionIds || [];
+      }
 
       const stockBefore = new Map(db.products.map(product => [product.id, product.stockActual]));
       const customerCredit = metodo === "Credito" ? {
@@ -2498,12 +2588,14 @@
         if (customerCredit) db.customerCredits = db.customerCredits.filter(credit => credit.id !== customerCredit.id);
         if (initialPayment) db.customerPayments = db.customerPayments.filter(payment => payment.id !== initialPayment.id);
         db.products.forEach(product => { product.stockActual = stockBefore.get(product.id); });
+        if (redeemedIds.length) await PuntosMagicos.undoRedemptions(redeemedIds);
         return;
       }
+      if (globalThis.PuntosMagicos) await PuntosMagicos.afterSale(sale, Boolean(selectedClienteId), initialPayment);
       appState.cart = [];
       updateCartBadge();
 
-      showToast("Venta procesada exitosamente", "success");
+      showToast(isPureReward ? "Canje registrado exitosamente" : "Venta procesada exitosamente", "success");
       cerrarModal();
 
       setTimeout(() => {
@@ -2573,6 +2665,7 @@
           <div class="receipt-separator"></div>
           <div class="receipt-detail receipt-total"><span>TOTAL</span><span class="receipt-amount">${formatCurrency(sale.total)}</span></div>
           <div class="receipt-separator"></div>
+          ${globalThis.PuntosMagicos ? PuntosMagicos.invoicePlaceholder("receipt") : ""}
           <p class="receipt-center receipt-small">Gracias por tu compra</p>
         </section>
       `;
@@ -2616,6 +2709,7 @@
             ${saleCredit ? `<div class="flex justify-between"><span>Abonos aplicados al crédito:</span><span class="font-semibold">-${formatCurrency(creditPaymentsTotal)}</span></div>${creditPaymentsCommission > 0 ? `<div class="flex justify-between"><span>Comisiones de abonos:</span><span class="font-semibold">${formatCurrency(creditPaymentsCommission)}</span></div>` : ""}<div class="flex justify-between"><span>Total cobrado en abonos:</span><span class="font-semibold">${formatCurrency(creditPaymentsCharged)}</span></div><div class="flex justify-between"><span class="font-bold">Saldo pendiente:</span><span class="font-bold">${formatCurrency(creditBalance)}</span></div>` : ""}
             <div class="flex justify-between border-t pt-1 text-base"><span class="font-bold">TOTAL:</span><span class="font-bold">${formatCurrency(sale.total)}</span></div>
           </div>
+          ${globalThis.PuntosMagicos ? PuntosMagicos.invoicePlaceholder("modal") : ""}
         </div>
         <div class="modal-footer">
           <button type="button" onclick="imprimirFactura()" class="flex-1 px-3 py-2 border rounded-lg font-semibold">Imprimir</button>
@@ -2627,6 +2721,7 @@
       document.getElementById("modalContent").appendChild(div);
       document.getElementById("modalBackdrop").classList.add("active");
       document.getElementById("thermalPrintRoot").innerHTML = receiptHtml;
+      globalThis.PuntosMagicos?.decorateInvoice(sale);
     }
 
     function imprimirFactura() {
@@ -2666,8 +2761,13 @@
 
     async function resetDatabase() {
       if (confirm("¿Estás seguro? Esto eliminará TODOS los cambios y volverá a los datos por defecto.")) {
+        const previo = db;
         db = createDefaultDB();
-        await saveDB();
+        if (!(await saveDB())) {
+          db = previo;
+          renderView();
+          return;
+        }
         revisarCumpleanos(new Date(), true);
         showToast("Base de datos restaurada a valores iniciales", "success");
         renderView();
@@ -2725,6 +2825,7 @@
 
       if (remotoValido && remoto.products.length > 0) {
         db = remoto;
+        markDbSaved(db);
       } else {
         const legadoKey = localStorage.getItem("mujermagicaDB")
           ? "mujermagicaDB"
@@ -2740,6 +2841,7 @@
 
         if (migrado) {
           db = await loadDB();
+          markDbSaved(db);
         } else {
           if (!remotoValido) {
             db = createDefaultDB();
@@ -2747,6 +2849,7 @@
           } else {
             // Si MySQL responde pero está vacío, no sobreescribir automáticamente.
             db = remoto;
+            markDbSaved(db);
             showToast("Conectado a MySQL, pero no hay productos cargados todavía.", "warning");
           }
         }
