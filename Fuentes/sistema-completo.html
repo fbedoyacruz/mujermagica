@@ -81,32 +81,36 @@
       #toggleSidebar, #modalHeader, .modal-header, .modal-footer, #toastHost { display: none !important; }
     }
   </style>
+  <link rel="stylesheet" href="css/brand-theme.css" />
 </head>
 <body class="app-bg text-slate-800">
-  <div class="min-h-screen p-4 md:p-6">
+  <div class="min-h-screen p-4 app-layer">
     <button id="toggleSidebar" class="sidebar-toggle">☰</button>
     <div class="mx-auto grid max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-[235px_1fr] relative">
       <!-- SIDEBAR -->
-      <aside class="panel-glass rounded-3xl border border-white/60 lg:sticky lg:top-6 h-fit lg:h-[calc(100vh-80px)] flex flex-col">
-        <div class="brand-gradient px-6 py-7 text-white flex-shrink-0">
-          <p class="text-xs uppercase tracking-[0.2em] text-white/80">Mujer Magica</p>
-          <h1 class="text-2xl font-bold">Sistema Integrado</h1>
-          <p class="mt-2 text-sm text-white/90">POS + Inventario + Reportes</p>
+      <aside class="sidebar-luxury rounded-3xl lg:sticky lg:top-4 h-fit lg:h-[calc(100vh-2rem)] flex flex-col">
+        <div class="brand-gradient px-4 py-3.5 text-white flex-shrink-0 flex items-center gap-3">
+          <img src="images/logo_fav_icon.png" alt="Mujer Mágica - Andre CG" class="brand-logo-emblem shrink-0" />
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E8C574] leading-tight">Mujer Mágica</p>
+            <h1 class="text-base font-bold text-[#FCF8EF] leading-tight">Sistema Integrado</h1>
+            <p class="mt-0.5 text-[11px] text-[#D5C9B5] leading-tight">POS · Inventario · Reportes</p>
+          </div>
         </div>
-        <nav id="sidebarNav" class="space-y-2 px-4 py-4 overflow-y-auto flex-1"></nav>
+        <nav id="sidebarNav" class="space-y-1 px-3 py-2.5 overflow-y-auto flex-1"></nav>
       </aside>
 
       <!-- MAIN -->
       <main class="space-y-4">
         <header class="panel-glass rounded-3xl border border-white/60 p-4 md:p-5">
           <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
-            <h2 id="viewTitle" class="text-2xl font-bold min-w-fit">Bienvenido</h2>
-            <input id="globalSearch" class="rounded-xl border border-slate-200 bg-white/80 px-4 py-2.5 text-sm flex-1 md:flex-1" placeholder="Buscar..." />
+            <h2 id="viewTitle" class="text-2xl font-bold min-w-fit text-[#181613]">Bienvenido</h2>
+            <input id="globalSearch" class="rounded-xl border border-[#DFD2B8] bg-white/90 px-4 py-2.5 text-sm flex-1 md:flex-1" placeholder="Buscar..." />
             <div class="cart-alerts-top">
-              <button id="cartBtn" class="rounded-2xl bg-orange-600 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap">🛒 <span class="cart-badge">0</span></button>
-              <button id="alertBtn" class="rounded-2xl bg-red-600 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap">⚠️ <span class="alert-count">0</span></button>
-              <button id="birthdayBtn" type="button" title="Cumpleaños próximos" aria-label="Cumpleaños próximos" class="rounded-2xl bg-teal-700 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap"><span aria-hidden="true">&#128276;</span><span id="birthdayCount" aria-live="polite">0</span></button>
-              <div class="rounded-2xl bg-slate-900 text-white px-3 py-2 text-xs font-semibold text-center whitespace-nowrap">
+              <button id="cartBtn" class="btn-gold rounded-2xl px-3 py-2 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap">🛒 <span class="cart-badge">0</span></button>
+              <button id="alertBtn" class="rounded-2xl bg-red-700 hover:bg-red-800 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap">⚠️ <span class="alert-count">0</span></button>
+              <button id="birthdayBtn" type="button" title="Cumpleaños próximos" aria-label="Cumpleaños próximos" class="btn-obsidian rounded-2xl px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap"><span aria-hidden="true">&#128276;</span><span id="birthdayCount" aria-live="polite">0</span></button>
+              <div class="rounded-2xl bg-[#161513] border border-[#D4A24C]/40 text-[#F3D999] px-3 py-2 text-xs font-semibold text-center whitespace-nowrap">
                 <p id="liveClock">--:--:--</p>
               </div>
             </div>
