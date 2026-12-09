@@ -6,7 +6,7 @@ const {
   generateUserId
 } = require("./crypto");
 
-const DEFAULT_SESSION_TTL_MINUTES = 30;
+const DEFAULT_SESSION_TTL_MINUTES = 120;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCKOUT_MS = 5 * 60 * 1000;
 const VALID_ROLES = new Set(["admin", "cajero"]);
@@ -226,7 +226,10 @@ function createAuthService({ pool, clock = () => new Date(), sessionTtlMs } = {}
     }
     const currentExpires = new Date(row.expires_at);
     if (currentExpires.getTime() <= now.getTime()) {
-      throw new AuthError(401, "SESSION_EXPIRED", "Tu sesión expiró por inactividad (30 minutos). Inicia sesión nuevamente.");
+      const durationLabel = ttlMinutes % 60 === 0
+        ? `${ttlMinutes / 60} ${ttlMinutes / 60 === 1 ? "hora" : "horas"}`
+        : `${ttlMinutes} minutos`;
+      throw new AuthError(401, "SESSION_EXPIRED", `Tu sesión expiró por inactividad (${durationLabel}). Inicia sesión nuevamente.`);
     }
 
     let expiresAt = currentExpires;
