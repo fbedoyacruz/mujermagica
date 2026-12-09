@@ -35,7 +35,7 @@
       <form id="loginForm" class="hidden space-y-4" novalidate>
         <div>
           <h2 class="text-lg font-bold text-[#181613]">Iniciar sesión</h2>
-          <p class="text-xs text-slate-500">Ingresa tus credenciales para acceder al sistema. La sesión dura 30 minutos de inactividad.</p>
+          <p class="text-xs text-slate-500">Ingresa tus credenciales para acceder al sistema. La sesión dura 2 horas de inactividad.</p>
         </div>
 
         <div>
@@ -145,7 +145,7 @@
       const params = new URLSearchParams(window.location.search);
       const reason = params.get("reason");
       if (reason === "expired") {
-        showBanner("Tu sesión expiró (30 minutos). Inicia sesión nuevamente para continuar.", "warning");
+        showBanner("Tu sesión expiró (2 horas). Inicia sesión nuevamente para continuar.", "warning");
       } else if (reason === "logout") {
         showBanner("Sesión cerrada correctamente.", "success");
       } else if (reason === "offline") {

@@ -1,4 +1,4 @@
-// Módulo independiente de autenticación, sesión (30 min) y roles para Mujer Mágica.
+// Módulo independiente de autenticación, sesión (2 horas) y roles para Mujer Mágica.
 // Se carga antes del sistema principal sin mezclar lógica de seguridad en sistema-completo.html.
 (function () {
   const API_BASE = "http://localhost:4000/api";
@@ -151,8 +151,11 @@
   }
 
   function formatRemaining(ms) {
-    const mins = Math.max(0, Math.ceil(ms / 60000));
-    return `${mins} min`;
+    const totalMins = Math.max(0, Math.ceil(ms / 60000));
+    if (totalMins < 60) return `${totalMins} min`;
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
   }
 
   function updateSessionCountdown() {
@@ -316,7 +319,7 @@
         <span class="font-bold text-[#181613]">👤 ${escapeHtml(currentUser.displayName)}</span>
         <span class="text-slate-500">(@${escapeHtml(currentUser.username)})</span>
         <span class="rounded-full border px-2.5 py-0.5 font-semibold ${roleClass}">${roleLabel}</span>
-        <span id="mmAuthCountdown" class="rounded-full bg-[#FAF3E3] px-2.5 py-0.5 font-semibold text-[#7D5817]">Sesión: 30 min</span>
+        <span id="mmAuthCountdown" class="rounded-full bg-[#FAF3E3] px-2.5 py-0.5 font-semibold text-[#7D5817]">Sesión: 2 h</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         ${isAdmin ? `<a href="usuarios.html" class="rounded-xl border border-[#D4A24C]/55 bg-[#FAF4E6] px-3 py-1.5 font-semibold text-[#6B4A12] hover:bg-[#F3E5C7]">👥 Usuarios y roles</a>` : ""}

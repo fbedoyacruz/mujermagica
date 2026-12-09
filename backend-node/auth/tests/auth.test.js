@@ -89,7 +89,7 @@ test("setup inicial crea el primer administrador una sola vez y protege rutas si
   const status1 = await api("GET", "/api/auth/setup-status");
   assert.equal(status1.status, 200);
   assert.equal(status1.body.needsSetup, true);
-  assert.equal(status1.body.ttlMinutes, 30);
+  assert.equal(status1.body.ttlMinutes, 120);
 
   const unauth = await api("GET", "/api/protected");
   assert.equal(unauth.status, 401);
@@ -102,7 +102,7 @@ test("setup inicial crea el primer administrador una sola vez y protege rutas si
   assert.equal(setup.status, 201);
   assert.equal(setup.body.user.username, "admin");
   assert.equal(setup.body.user.role, "admin");
-  assert.equal(setup.body.ttlMinutes, 30);
+  assert.equal(setup.body.ttlMinutes, 120);
   assert.ok(setup.body.token);
 
   const status2 = await api("GET", "/api/auth/setup-status");
@@ -121,7 +121,7 @@ test("setup inicial crea el primer administrador una sola vez y protege rutas si
   assert.equal(okProtected.body.user.username, "admin");
 });
 
-test("la sesión expira estrictamente a los 30 minutos de inactividad y /me no la extiende", async () => {
+test("la sesión expira estrictamente a las 2 horas de inactividad y /me no la extiende", async () => {
   const setup = await api("POST", "/api/auth/setup", {
     displayName: "Andrea",
     username: "andrea",
@@ -129,29 +129,29 @@ test("la sesión expira estrictamente a los 30 minutos de inactividad y /me no l
   });
   const token = setup.body.token;
 
-  // Al minuto 29 sigue activa; /me no debe extender la fecha de vencimiento.
-  now = new Date(now.getTime() + 29 * 60 * 1000);
-  const me29 = await api("GET", "/api/auth/me", undefined, token);
-  assert.equal(me29.status, 200);
-  assert.equal(me29.body.expiresAt, setup.body.expiresAt);
+  // Al minuto 119 sigue activa; /me no debe extender la fecha de vencimiento.
+  now = new Date(now.getTime() + 119 * 60 * 1000);
+  const me119 = await api("GET", "/api/auth/me", undefined, token);
+  assert.equal(me119.status, 200);
+  assert.equal(me119.body.expiresAt, setup.body.expiresAt);
 
-  // Al minuto 30 + 1 segundo sin actividad operativa, expira.
+  // A las 2 horas + 1 segundo sin actividad operativa, expira.
   now = new Date(now.getTime() + 61 * 1000);
   const expired = await api("GET", "/api/protected", undefined, token);
   assert.equal(expired.status, 401);
   assert.equal(expired.body.code, "SESSION_EXPIRED");
 
-  // Un nuevo login con actividad al minuto 20 extiende 30 minutos más (hasta minuto 50).
+  // Un nuevo login con actividad al minuto 60 extiende 2 horas más (hasta minuto 180).
   const login = await api("POST", "/api/auth/login", { username: "andrea", password: "Password123" });
   assert.equal(login.status, 200);
   const token2 = login.body.token;
 
-  now = new Date(now.getTime() + 20 * 60 * 1000);
+  now = new Date(now.getTime() + 60 * 60 * 1000);
   const active = await api("GET", "/api/protected", undefined, token2);
   assert.equal(active.status, 200);
   assert.ok(active.headers.get("x-session-expires-at"));
 
-  now = new Date(now.getTime() + 25 * 60 * 1000);
+  now = new Date(now.getTime() + 115 * 60 * 1000);
   const stillActive = await api("GET", "/api/auth/me", undefined, token2);
   assert.equal(stillActive.status, 200);
 
